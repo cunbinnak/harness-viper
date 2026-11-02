@@ -15,7 +15,18 @@ description: NEXT-WAVE — đóng wave (snapshot, KHÔNG reset) → rà lại + 
 - Trình Authority **go / pivot / kill** — **LUÔN, không phụ thuộc metric**: wave có metric → so **số thật vs ngưỡng ghi TRƯỚC** (ở FEAT/ROADMAP), **KHÔNG chỉnh ngưỡng sau khi nhìn số**; wave không metric → vẫn phải có lời chốt của Authority mới đóng. Ghi kết quả → `docs/DECISIONS.md`.
 - Gom vào `docs/ROADMAP.md §backlog` **TRƯỚC khi xoá trắng STATE** (không để mất): amendment trong wave (luồng thiếu, scope mới) + **finding minor còn lại** ở §Findings + blocker treo + **TC `CHƯA CÓ QUY ĐỊNH`** (Authority đã quyết ở báo cáo VERIFY: thêm quy định → top-up bảng chính sách · không cần → ghi lý do).
 - Ghi **bề mặt đã giao** của wave vừa đóng (API · bảng · event · format xuất) vào `docs/BACKWARD-COMPAT.md §1`. Làm ở MỌI wave, không chỉ wave có SHIP: sổ này là chỗ đối chiếu "chỉ được thêm" cho các wave sau và là đầu vào chọn regression (`specialist-testing`).
-- Chạy `python scripts/compact.py` (chỉ đọc) xem `DECISIONS` và backlog đã phình chưa. Nếu có thì gấp tay các dòng của wave đã đóng sang `archive/ledger/`.
+- **Rà lớp kiểm** (làm TRƯỚC Bước 2 — `next_wave.py --go` reset §Findings). Mục đích: wave sau review bắt được sớm hơn, ít lượt sửa hơn — lỗi chặn ở lớp càng sớm, VERIFY càng nhanh.
+  1. **Số liệu**: chạy `python scripts/next_wave.py` (không `--go` = xem trước) → bảng theo nguồn (finding · fixed · bị bác · có từ trước · lượt sửa) + ứng viên lỗi lọt + xu hướng các wave. Đưa 1 dòng tóm tắt vào báo cáo go/pivot/kill. Một nguồn bị bác nhiều, hoặc lượt sửa tăng qua các wave → chỉnh ở bước 3 (`Đừng báo` / `Soi kỹ`).
+  2. **Lỗi lọt** — CHỈ lấy thứ lớp review **không báo** mà lớp sau mới bắt (bug review đã báo rồi sửa = lớp kiểm làm đúng việc, không ghi gì): ứng viên script liệt kê (TC FAIL / chạy lại trong vòng sửa · TC cũ nguồn `R` · finding persona/dogfood BLOCKER/MAJOR) + lỗi Authority báo khi dùng thật sau SHIP. Mỗi ứng viên → mở `§Findings` của `reviewer`/`bug-hunter`: có báo chỗ này không? Có → bỏ qua. Không → lỗi lọt.
+  3. **Gộp theo MẪU rồi ghi ở lớp RẺ nhất** — 1 mẫu 1 dòng, không phải 1 bug 1 dòng (10 bug cùng thiếu lọc tenant = 1 dòng); mẫu đã có trong KG → cập nhật dòng cũ (`lặp wave N`). Chọn chỗ theo thứ tự:
+     (a) **máy bắt được** (lint · test chạy trong `make check` · grep) → thêm vào đó, KG KHÔNG ghi; ·
+     (b) **bất biến khi code** → `knowledge-base/<target>.md §Invariants` (MAIN áp từ BUILD); ·
+     (c) **chỉ người đọc code mới thấy** → `§Review-notes › Soi kỹ` (chỗ + cách soi).
+     Kèm 1 dòng `§Failure-modes` có `lớp đáng bắt · đã chặn ở`. Finding bị **bác lặp lại cùng mẫu** (sai / cố ý) → `§Review-notes › Đừng báo` + lý do.
+     Bài học đúng cho mọi dự án cùng stack → gắn `[chung]` ở đầu dòng KG, liệt kê trong báo cáo go/pivot/kill — **KHÔNG tự sửa `.claude/skills`** giữa dự án (người giữ khung gom vào `review-<kind>`).
+  4. **Trần**: `§Review-notes` tối đa 15 dòng mỗi target (`compact.py` đếm, gate báo) — vượt thì gấp: gộp mẫu gần nhau · xoá mẫu đã có máy chặn · xoá mẫu 2 wave liền không lặp. Chi tiết từng bug vẫn nằm ở `archive/wave-N/`, KG chỉ giữ bản chắt.
+  Sửa KG/test/lint ở đây → commit cùng archive ở Bước 2.
+- Chạy `python scripts/compact.py` (chỉ đọc) xem `DECISIONS`, backlog và KG `§Review-notes` đã phình chưa. Nếu có thì gấp tay các dòng của wave đã đóng sang `archive/ledger/` (KG: gấp tại chỗ theo trần ở trên).
 
 ## Bước 2 — Snapshot + reset wave-scoped: **CHẠY `python scripts/next_wave.py --go`**
 Script làm trọn: copy HẾT vào `archive/wave-N/` · dựng lại gate BUILD/VERIFY/SHIP/NEXT-WAVE + 3 log từ `templates/TEMPLATE.state.md` · `Wave: N+1` · `Phases wave này` từ ROADMAP §1 · từ chối nếu wave đã đóng hoặc gate VERIFY (+ SHIP nếu khai) còn đỏ (trừ `--accept-red=<DEC-id>`, Bước 1). **CẤM làm tay** (chép archive tay, sửa tay dòng `Wave`) — đóng tay từng bỏ sót reset: ô VERIFY wave cũ còn `[x]` → gate wave mới "xanh" mà chưa dogfood. Xong → **`git add archive/wave-N STATE.md && git commit`** (archive chưa commit = snapshot có thể mất). Authority nói "đóng wave" trong chat → vẫn chạy lệnh này, không tự đóng.
@@ -55,7 +66,7 @@ Nội dung snapshot `archive/wave-N/` — **chép HẾT, không chọn lọc** (
 - Muốn tăng trưởng tiếp (feature mới) → `/document` top-up (đọc `§backlog`) mở kế hoạch wave mới.
 
 ## Bước cuối — Chốt
-`python scripts/gate.py` (NEXT-WAVE) xanh — `archive/wave-N` đã commit · backlog định đoạt hết · wave kế đã stamp `Rà lại` → gợi ý `/build` (hoặc `/document` top-up theo 4.4). Hết wave → báo dự án xong.
+`python scripts/gate.py` (NEXT-WAVE) xanh — `archive/wave-N` đã commit · backlog định đoạt hết · wave kế đã stamp `Rà lại` (gate còn BÁO nếu có ứng viên lỗi lọt mà KG không đổi, hoặc `§Review-notes` vượt trần) → gợi ý `/build` (hoặc `/document` top-up theo 4.4). Hết wave → báo dự án xong.
 
 ## Ranh giới
 - **KHÔNG reset `docs/`** — chỉ snapshot + xoá phần wave-scoped của STATE. Docs sống giữ nguyên (trí nhớ qua wave).

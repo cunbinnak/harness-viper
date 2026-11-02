@@ -911,6 +911,30 @@ def gate_next_wave(r: Report) -> None:
     if prev and not bc_has_wave(prev):
         r.note(f"BACKWARD-COMPAT §1 chưa có dòng nào của wave {prev} — ghi bề mặt đã giao (API · bảng · event) của wave vừa đóng "
                "(next-wave.md Bước 1); wave không giao bề mặt mới thì bỏ qua")
+    if prev:
+        _check_review_layer(r, prev)
+
+
+def _check_review_layer(r: Report, prev: str) -> None:
+    """Rà lớp kiểm (next-wave.md Bước 1) — CHỈ BÁO: wave vừa đóng có ứng viên lỗi lọt mà KG không đổi từ mốc đóng wave
+    trước = chưa rà · §Review-notes vượt trần = phải gấp."""
+    try:
+        from next_wave import leak_count       # cùng thư mục scripts/ — một chỗ đếm cho cả script lẫn gate
+        from compact import KG_REVIEW_CAP, kg_review_notes
+    except Exception:
+        return
+    arch = f"archive/wave-{prev}"
+    leaks = leak_count(read(f"{arch}/STATE.md"), read(f"{arch}/tracking/wave-{prev}/test-cases.md"))
+    base = _git("log", "-1", "--format=%H", "--", f"archive/wave-{int(prev) - 1}") if int(prev) > 1 else ""
+    touched = _git("log", "--format=%H", *([f"{base}..HEAD"] if base else []), "--", "knowledge-base") \
+        or _git("status", "--porcelain", "--", "knowledge-base")
+    if leaks and not touched:
+        r.note(f"wave {prev} có {leaks} ứng viên lỗi lọt (`python scripts/next_wave.py` liệt kê) mà knowledge-base/ không đổi "
+               "từ mốc đóng wave trước — chưa rà lớp kiểm (next-wave.md Bước 1): lỗi lọt → gộp MẪU → máy > §Invariants > §Review-notes")
+    over = [f"{k} ({v})" for k, v in kg_review_notes().items() if v > KG_REVIEW_CAP]
+    if over:
+        r.note(f"KG §Review-notes vượt trần {KG_REVIEW_CAP} dòng: {', '.join(over)} — gấp: gộp mẫu gần nhau · xoá mẫu đã có "
+               "máy chặn · xoá mẫu 2 wave liền không lặp")
 
 
 # --------------------------------------------------------------- helpers -----

@@ -136,7 +136,7 @@ Nguồn sự thật gom về `docs/` — một lớp duy nhất.
 | `docs/DECISIONS.md` | 1 dòng/quyết định (append cả dự án, đánh dấu `(wave N)`) |
 | `docs/BACKWARD-COMPAT.md` · `docs/PRODUCTION-READY.md` | sổ hợp đồng + checklist SHIP |
 | `docs/adr/ADR-*.md` | quyết định kiến trúc (nhẹ) |
-| `knowledge-base/{name}.md` | **KG** (per target): §Invariants · §Gotchas · §Failure-modes · §Key-decisions. KHÔNG phase-lock · sống sót qua mất code · MAIN đọc TRƯỚC khi code target |
+| `knowledge-base/{name}.md` | **KG** (per target): §Invariants · §Gotchas · §Failure-modes · §Key-decisions · §Review-notes (trần 15 dòng — review agent nạp). Bản CHẮT theo mẫu, không phải nhật ký lỗi. KHÔNG phase-lock · sống sót qua mất code · MAIN đọc TRƯỚC khi code target |
 
 > **Tracking wave-scoped** (không phải spec; `/next-wave` gom vào `archive/wave-N/`): `tracking/wave-{N}/test-cases.md`
 > — MỘT bảng theo khung `templates/TEMPLATE.test-cases.md` (TC · loại · nguồn · AC · tag · mô tả · cách chạy · kết quả · thực tế / bằng chứng) — **`test-writer` thiết kế + chạy** (gộp registry + report + bug làm một, chống "3 bản sao"); wave ≥2 chọn TC cũ chạy lại theo phạm vi ảnh hưởng của wave (nguồn `archive/`, nhãn `@regression`) — không chạy lại cả bộ.
@@ -163,7 +163,7 @@ Nguồn sự thật gom về `docs/` — một lớp duy nhất.
 > - **VERIFY**: `test-cases.md` — **mỗi AC in-scope có TC PASS** (tính từng cặp FEAT·AC) · không TC **FAIL / BLOCKED / CHƯA CHẠY** (kết quả trống = CHƯA CHẠY) · **AC in-scope không bị rút** so với bản chốt (khoá scope / đóng wave trước) trừ khi có dòng ROADMAP §2 · wave ≥2: đề có đoạn `Phạm vi ảnh hưởng` (chọn TC cũ chạy lại theo thay đổi của wave) · wave phụ thuộc wave trước thì có ≥1 TC nguồn `R` · TC nguồn `R` có mặt trong `archive/` · mọi TC `R` PASS (hoặc `ĐÃ THAY`) · `CHƯA CÓ QUY ĐỊNH` chỉ báo, không chặn · §Findings hết BLOCKER/MAJOR (đã xử = `fixed — <agent> xác nhận` hoặc `backlog`) · `fidelity.md` đủ mọi Mã màn in-scope + không LỆCH · `tracking/wave-N/` chỉ có 3 file `test-cases.md` · `fidelity.md` · `proof.json` (luật #9) · **proof chụp lại sau vòng sửa** (đúng commit mới nhất) · dogfood xong (tick STATE) · `§Findings` ghi tới lượt 3 = hết vòng sửa: MAJOR và màn LỆCH đã ghi chuyển `backlog wave N+1` được gate nhận; TC FAIL / BLOCKED chỉ được chuyển khi test-writer đã chạy lại ≥1 lần (kết quả có `(lượt k)`) và không phải `@trọng-yếu` / `@smoke` / nguồn `R`; BLOCKER hoặc TC không được chuyển còn mở → kết luận KHÔNG ĐẠT ·
 >   Bằng chứng fidelity (web/mobile/desktop) = `tracking/wave-N/fidelity.md` — MAIN chép nguyên bảng của `persona-picky` (đo cấu trúc component vs mockup, không chỉ màu).
 > - **SHIP** (gate đọc cột `phases` ROADMAP — wave **không khai SHIP** thì **skip**): PRODUCTION-READY đủ **cả mục (sau deploy)** (gate chạy sau deploy) · BACKWARD-COMPAT có file và §3 xanh (wave ≥2) · deploy/smoke/rollback tick STATE
-> - **NEXT-WAVE** (chấm SAU `next_wave.py --go`): `archive/wave-(N-1)` đã commit · ROADMAP §3 mọi item có cột Xử · wave mới đã stamp `Rà lại` (hết wave → teardown) · báo mềm nếu BACKWARD-COMPAT §1 chưa có dòng của wave vừa đóng. Chốt TRƯỚC khi đóng nằm trong script: gate VERIFY (+ SHIP nếu khai) đỏ → từ chối, trừ `--accept-red=<DEC-id>` (Authority quyết, phần đỏ sang backlog wave kế).
+> - **NEXT-WAVE** (chấm SAU `next_wave.py --go`): `archive/wave-(N-1)` đã commit · ROADMAP §3 mọi item có cột Xử · wave mới đã stamp `Rà lại` (hết wave → teardown) · báo mềm nếu BACKWARD-COMPAT §1 chưa có dòng của wave vừa đóng · báo mềm nếu có ứng viên lỗi lọt mà `knowledge-base/` không đổi từ mốc đóng wave trước (chưa rà lớp kiểm) hoặc KG `§Review-notes` vượt trần. Chốt TRƯỚC khi đóng nằm trong script: gate VERIFY (+ SHIP nếu khai) đỏ → từ chối, trừ `--accept-red=<DEC-id>` (Authority quyết, phần đỏ sang backlog wave kế).
 > - **Tick tay, gate không đọc**: contract-test cho consumer · BACKWARD-COMPAT so `arch §API` · phase-lock MIỄN tick tiến-độ ROADMAP lúc BUILD (không phải đổi scope)
 >
 > **Kiến trúc gate.py** (1 file): shared readers `read/filled/read_live/count_rows/section/table_rows/challenge_count`
@@ -238,5 +238,5 @@ Luật riêng stack (Java/Spring…) ở stack skill, KHÔNG ở CONVENTIONS (cr
 
 ## §10 — Quản lý context (van an toàn cho MAIN-code-hết)
 > - **reanchor** — hook `SessionStart(compact)`: sau compact, đọc lại PROTOCOL §2 + STATE → inject. BẮT BUỘC.
-> - **compact.py** — report CHỈ-ĐỌC doc phình (DECISIONS/ROADMAP backlog), gấp tay sang `archive/ledger/`, KHÔNG `--go`. STATE wave-scoped, không phình theo thời gian. Chạy ở next-wave.
+> - **compact.py** — report CHỈ-ĐỌC doc phình (DECISIONS/ROADMAP backlog/KG `§Review-notes` so trần 15), gấp tay sang `archive/ledger/`, KHÔNG `--go`. STATE wave-scoped, không phình theo thời gian. Chạy ở next-wave.
 > - **FEAT-cap per wave** — xem §1.

@@ -5,6 +5,8 @@
 - Dựng lại phần **WAVE-SCOPED** của `STATE.md` từ `templates/TEMPLATE.state.md` (gate BUILD/VERIFY/SHIP/NEXT-WAVE ·
   3 log) — xoá luôn đuôi heading/chữ ô bị sửa tay · set `Wave: N+1` + `Phases wave này` từ ROADMAP §1.
 - **KHÔNG reset `docs/`** (trí nhớ qua wave). RÀ LẠI kế hoạch + stamp ngày vào ô `Rà lại` của wave N+1 do MAIN làm ở `/next-wave`.
+- In **số liệu lớp kiểm** của wave đang đóng (finding theo nguồn · bị bác · có từ trước · lượt sửa · ứng viên lỗi lọt) + xu hướng
+  các wave trong archive — đầu vào của `/next-wave` Bước 1 · Rà lớp kiểm. Chỉ đọc.
 
 Usage: python scripts/next_wave.py [--go] [--accept-red=DEC-x]
   (không --go = xem trước, không sửa gì · gate VERIFY/SHIP đỏ → từ chối, trừ --accept-red do Authority quyết)
@@ -82,6 +84,123 @@ def rearm_bc() -> bool:
     return True
 
 
+# ------------------------------------------------- số liệu lớp kiểm (CHỈ ĐỌC) ---
+# Đọc §Findings + test-cases của một wave → đo lớp review: bao nhiêu finding thật / bị bác / có từ trước, mấy lượt mới qua,
+# và ỨNG VIÊN lỗi lọt (thứ lớp sau bắt được) để MAIN đối chiếu ở /next-wave Bước 1 · Rà lớp kiểm. Nhãn chưa dùng → đếm 0.
+
+def _rows(block: str) -> list[list[str]]:
+    out = []
+    for ln in block.splitlines():
+        s = ln.strip()
+        if s.startswith("|") and set(s) - set("|-: "):
+            out.append([c.strip() for c in s.strip("|").split("|")])
+    return out[1:]   # bỏ header
+
+
+def _findings(state_text: str) -> str:
+    m = re.search(r"^## [^\n]*Findings[^\n]*\n(.*?)(?=^## |\Z)", state_text, flags=re.M | re.S)
+    return re.sub(r"<!--.*?-->", "", m.group(1), flags=re.S) if m else ""
+
+
+def _disposition(row: list[str]) -> str:
+    x = " ".join(row[3:5]).lower()
+    if "bác" in x:
+        return "bác-cố-ý" if "cố ý" in x else "bác-sai"
+    if re.search(r"có[- ]từ[- ]trước", x):
+        return "có-từ-trước"
+    if "fixed" in row[4].lower():
+        return "fixed"
+    return "backlog" if "backlog" in row[4].lower() else "mở"
+
+
+def wave_metrics(state_text: str, tc_text: str) -> dict:
+    """{agent: {tổng, fixed, bác-sai, bác-cố-ý, có-từ-trước, backlog, mở}} · lượt · ứng viên lọt.
+    Ứng viên lọt: finding BLOCKER/MAJOR của persona/dogfood (không bị bác) · TC từng FAIL = còn FAIL/BLOCKED, hoặc có ghi
+    `FAIL` trong ô kết quả, hoặc mã TC được nhắc trong §Findings. `PASS (lượt k)` trơn KHÔNG tính — smoke / TC nguồn R
+    được chạy lại theo lệ mà chưa từng FAIL cũng ghi vậy."""
+    block = _findings(state_text)
+    wave = state_field(state_text, "Wave").split()[0] if state_field(state_text, "Wave") else ""
+    by: dict[str, dict[str, int]] = {}
+    leak_find: dict[str, int] = {}
+    tc_seen: set[str] = set()
+    for row in _rows(block):
+        if len(row) < 5 or not re.search(r"BLOCKER|MAJOR|MINOR", row[2].upper()):
+            continue   # dòng `Lượt k — sửa …` / dòng trống
+        src = (re.split(r"[\s(,·/]", row[1].replace("`", "").strip().lower()) or ["?"])[0] or "?"
+        d = _disposition(row)
+        c = by.setdefault(src, dict.fromkeys(("tổng", "fixed", "bác-sai", "bác-cố-ý", "có-từ-trước", "backlog", "mở"), 0))
+        c["tổng"] += 1
+        c[d] += 1
+        if d.startswith("bác"):
+            continue
+        tc_seen |= set(re.findall(r"TC-\d+-\d+", row[3]))   # TC FAIL được ghi thành finding (thường nguồn test-writer)
+        if src.startswith(("persona", "main", "dogfood")) and re.search(r"BLOCKER|MAJOR", row[2].upper()):
+            leak_find[src] = leak_find.get(src, 0) + 1
+    rounds = [int(n) for n in re.findall(r"\b(?:lượt|vòng)\s*([1-9])\b", block, flags=re.I)]
+    lines = [ln for ln in tc_text.splitlines() if ln.strip().startswith("|")]
+    head = [h.strip().lower() for h in lines[0].strip().strip("|").split("|")] if lines else []
+    col = lambda name: next((i for i, h in enumerate(head) if h.startswith(name)), None)
+    i_tc, i_src, i_res = col("tc"), col("nguồn"), col("kết quả")
+    src_of: dict[str, str] = {}
+    for row in _rows("\n".join(lines)):
+        get = lambda i: row[i].replace("`", "").strip() if i is not None and i < len(row) else ""
+        src_of[get(i_tc)] = get(i_src).upper()
+        if re.search(r"fail|blocked", get(i_res).lower()):
+            tc_seen.add(get(i_tc))
+    def is_r(tc: str) -> bool:   # nguồn R trong đề, hoặc TC wave khác được nhắc ở §Findings
+        m = re.match(r"TC-(\d+)-", tc)
+        return src_of.get(tc) == "R" or (tc not in src_of and bool(wave) and bool(m) and m.group(1) != wave)
+    tc_seen.discard("")
+    order = lambda tc: tuple(int(x) for x in re.findall(r"\d+", tc))
+    return {"by": by, "rounds": max(rounds, default=0), "leak_find": leak_find,
+            "tc_fail": sorted((t for t in tc_seen if not is_r(t)), key=order),
+            "tc_r": sorted((t for t in tc_seen if is_r(t)), key=order)}
+
+
+def leak_count(state_text: str, tc_text: str) -> int:
+    m = wave_metrics(state_text, tc_text)
+    return sum(m["leak_find"].values()) + len(m["tc_fail"]) + len(m["tc_r"])
+
+
+def _summary(m: dict) -> str:
+    tot = sum(c["tổng"] for c in m["by"].values())
+    bac = sum(c["bác-sai"] + c["bác-cố-ý"] for c in m["by"].values())
+    pct = f"{100 * bac // tot}%" if tot else "—"
+    return (f"finding {tot} · bị bác {bac} ({pct}) · lượt sửa {m['rounds']} · "
+            f"ứng viên lọt: persona {sum(m['leak_find'].values())} · TC {len(m['tc_fail'])} · TC cũ (R) {len(m['tc_r'])}")
+
+
+def print_review_report(n: int, state_text: str) -> None:
+    tc = ROOT / "tracking" / f"wave-{n}" / "test-cases.md"
+    m = wave_metrics(state_text, tc.read_text(encoding="utf-8") if tc.exists() else "")
+    leaks = sum(m["leak_find"].values()) + len(m["tc_fail"]) + len(m["tc_r"])
+    print(f"\n  ── Lớp kiểm wave {n} (next-wave.md Bước 1 · Rà lớp kiểm) ──")
+    if m["by"]:
+        print(f"    {'nguồn':<16}{'tổng':>5}{'fixed':>7}{'bác-sai':>9}{'bác-cố-ý':>10}{'có-từ-trước':>13}{'backlog':>9}{'mở':>5}")
+        for src, c in sorted(m["by"].items()):
+            print(f"    {src:<16}{c['tổng']:>5}{c['fixed']:>7}{c['bác-sai']:>9}{c['bác-cố-ý']:>10}"
+                  f"{c['có-từ-trước']:>13}{c['backlog']:>9}{c['mở']:>5}")
+    else:
+        print("    §Findings trống")
+    print(f"    {_summary(m)}")
+    if m["leak_find"]:
+        print("    · finding persona/dogfood BLOCKER/MAJOR: " + " · ".join(f"{k} {v}" for k, v in sorted(m["leak_find"].items())))
+    for label, items in (("TC từng FAIL", m["tc_fail"]), ("TC cũ (R) từng FAIL — lọt từ wave trước", m["tc_r"])):
+        if items:
+            print(f"    · {label}: {', '.join(items[:12])}" + (f" … (+{len(items) - 12})" if len(items) > 12 else ""))
+    if leaks:
+        print("    → mỗi ứng viên: reviewer/bug-hunter CÓ báo chỗ này không? Không → lỗi lọt: gộp theo MẪU → máy > §Invariants > §Review-notes")
+    trend = []
+    for p in sorted((ROOT / "archive").glob("wave-*/STATE.md"), key=lambda p: int(re.sub(r"\D", "", p.parent.name) or 0)):
+        k = p.parent.name.split("-")[-1]
+        tcp = p.parent / "tracking" / f"wave-{k}" / "test-cases.md"
+        trend.append(f"    wave {k}: " + _summary(wave_metrics(p.read_text(encoding="utf-8"),
+                                                             tcp.read_text(encoding="utf-8") if tcp.exists() else "")))
+    if trend:
+        print("    Xu hướng (archive):")
+        print("\n".join(trend))
+
+
 def reset_state(text: str, next_wave: int) -> str:
     if not TEMPLATE.exists():
         return _reset_state_legacy(text, next_wave)
@@ -140,6 +259,8 @@ def main(argv: list[str]) -> int:
     if arch.exists():
         print(f"✗ archive/wave-{n}/ ĐÃ tồn tại = cờ 'wave {n} đã đóng'. Từ chối đóng lại (tránh mất vết).")
         return 1
+
+    print_review_report(n, text)   # in cả khi gate đỏ — wave KHÔNG ĐẠT là lúc Authority cần số liệu nhất
 
     # wave chỉ đóng khi gate VERIFY (+ SHIP nếu khai) xanh — trừ Authority quyết đóng dù KHÔNG ĐẠT (dòng DECISIONS)
     red = [ph for ph in ["VERIFY"] + (["SHIP"] if "SHIP" in roadmap_phases(n) else []) if not gate_ok(ph)]
