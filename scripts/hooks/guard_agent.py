@@ -3,9 +3,9 @@
 
 PreToolUse(Agent): hai luật lõi trước đây chỉ là lời dặn.
   1. BUILD: MAIN tự viết hết code và test, KHÔNG giao cho agent nào (CLAUDE.md · build.md).
-  2. Mọi pha: spawn phải đứng chờ kết quả. Công cụ Agent mặc định chạy NỀN; muốn đứng chờ phải truyền
-     `run_in_background: false`. Không truyền = chạy nền = MAIN đi tiếp khi agent chưa xong
-     (phá "thu đủ finding rồi mới sửa", verify.md).
+  2. Mọi pha: spawn phải đứng chờ kết quả. Truyền `run_in_background: true` (hoặc "true") = chạy nền = MAIN đi tiếp
+     khi agent chưa xong (phá "hai điểm sửa", verify.md) → CHẶN. Không có trường này → CHO QUA: có bản Claude Code
+     mà công cụ Agent không khai tham số đó (không cách nào truyền false) — chặn thì phiên kẹt cứng, phải sửa hook.
 Exit 2 = chặn, stderr đưa lại cho model. Fail-open khi không đọc được input hoặc STATE.md.
 """
 from __future__ import annotations
@@ -29,21 +29,19 @@ def verdict(tool_input: dict, phase: str) -> str | None:
         return ("Đang ở pha BUILD: MAIN tự viết hết code và test, không giao cho agent nào "
                 "(agent chỉ xuất hiện ở /verify để kiểm). Cần tra cứu thì đọc trực tiếp bằng Read/Grep.")
     v = tool_input.get("run_in_background", None)
-    if not waits(v):
-        got = "không truyền" if v is None else f"nhận {v!r} (kiểu {type(v).__name__})"
-        return ("Spawn agent phải đứng chờ kết quả: truyền `run_in_background: false` (boolean false hoặc chuỗi \"false\"). "
-                f"Lần này {got}. Công cụ Agent mặc định chạy nền, MAIN sẽ đi tiếp khi agent chưa xong. "
-                "Gọi lại tool Agent với tham số đó — KHÔNG sửa hook này.")
+    if runs_in_background(v):
+        return (f"Spawn agent phải đứng chờ kết quả — lần này nhận run_in_background={v!r}. Gọi lại tool Agent với "
+                "`run_in_background: false` (công cụ có tham số đó thì luôn truyền false). KHÔNG sửa hook này.")
     return None
 
 
-def waits(v: object) -> bool:
-    """Có đứng chờ không: boolean False, hoặc dạng chuỗi / số của nó (model đôi khi gửi boolean thành chuỗi "false")."""
-    if v is False:
+def runs_in_background(v: object) -> bool:
+    """Chỉ True khi truyền rõ là chạy nền: boolean True, hoặc dạng chuỗi / số của nó. Không có trường (None) = cho qua."""
+    if v is True:
         return True
     if isinstance(v, str):
-        return v.strip().lower() in ("false", "0", "no")
-    return isinstance(v, int) and not isinstance(v, bool) and v == 0
+        return v.strip().lower() in ("true", "1", "yes")
+    return isinstance(v, int) and not isinstance(v, bool) and v == 1
 
 
 def phase_of_state() -> str:

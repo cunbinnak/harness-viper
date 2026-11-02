@@ -205,7 +205,7 @@ Luật riêng stack (Java/Spring…) ở stack skill, KHÔNG ở CONVENTIONS (cr
 > - **guard_hooks**: ở repo **dự án** chặn sửa `scripts/hooks/**` và `.claude/settings*.json` — qua Write/Edit lẫn lệnh Bash ghi (`sed -i` · `>` · `tee` · `cp`/`mv`/`rm`…). Hook là của khung: chặn sai thì làm theo lời nhắn của hook hoặc ghi `STATE §Blocker`; khung sửa ở repo khung, dự án kéo bản mới về (git merge không bị chặn). Repo khung (CLAUDE.md còn `{{PROJECT_NAME}}`) cho qua.
 > - **guard_doc**: chặn Write/Edit vào **doc SPEC** (`docs/**` trừ DECISIONS/ROADMAP/BACKWARD-COMPAT/PRODUCTION-READY) khi phase ≠ DOCUMENT — doc đóng băng sau khoá scope, lệch/thiếu dồn `ROADMAP §backlog` → wave sau top-up. Sổ sống + DOCUMENT/top-up vẫn sửa được. **Ngoại lệ `amend-arch`**: `docs/arch/*.md` ở BUILD/VERIFY cho qua (điều kiện §3 — `trace_docsync` nhắc, reviewer kiểm).
 > - **trace_docsync** (PostToolUse Write|Edit|MultiEdit): sửa spec doc ở DOCUMENT → nhắc CASCADE (đầu `/document`) + tự bỏ tick PRE-LOCK nếu đang tick. Trigger, không trace hộ → lời chốt LUÔN re-run audit. Sửa `docs/arch/*.md` ở BUILD/VERIFY → nhắc 6 điều kiện `amend-arch` (§3).
-> - **guard_agent** (PreToolUse tool Agent): pha BUILD cấm mọi spawn (MAIN tự code); mọi pha đòi truyền `run_in_background: false` (công cụ mặc định chạy nền, MAIN sẽ đi tiếp khi agent chưa xong).
+> - **guard_agent** (PreToolUse tool Agent): pha BUILD cấm mọi spawn (MAIN tự code); mọi pha chặn `run_in_background: true` (chạy nền = MAIN đi tiếp khi agent chưa xong); công cụ có tham số thì luôn truyền `false`, công cụ không khai tham số thì cho qua.
 > - **guard_qa** (PreToolUse Write|Edit|MultiEdit): hook chạy trong subagent nhận `agent_type`; `test-writer` chỉ được ghi `tracking/wave-N/test-cases.md` trong repo; chiều ngược lại, `test-cases.md` chỉ `test-writer` ghi — MAIN / agent khác ghi vào thì chặn, trừ dòng `@thủ-công` (mobile): trạng thái TC do một người độc lập xác nhận. Script chạy TC để ngoài repo (luật #9) thì cho qua.
 > - **reanchor**: SessionStart(compact) → nhồi lại §2 + STATE.
 > Agent review/persona chỉ đọc (`disallowedTools: Write/Edit`); `test-writer` có Write/Edit nên được `guard_qa` khoá đường dẫn. Đường Bash của mọi agent không bị guard (đã chốt giữ nguyên).
@@ -233,7 +233,7 @@ Luật riêng stack (Java/Spring…) ở stack skill, KHÔNG ở CONVENTIONS (cr
 | Mockup hardcode màu (hex thô) | `guard_ds` (ngoài token :root) |
 | Đóng wave khi VERIFY còn đỏ | `next_wave.py` chạy lại gate VERIFY (+ SHIP) — đỏ thì từ chối, trừ `--accept-red=<DEC-id>` (Authority quyết, phần đỏ sang backlog) |
 | Finding nặng lọt gate (lệch nhãn mức độ) | mọi agent chung nhãn BLOCKER/MAJOR/MINOR · gate chỉ coi đã xử khi `fixed — <agent> xác nhận` / `backlog` |
-| BUILD giao việc cho agent, hoặc spawn nền làm MAIN sửa code khi agent chưa đo xong | `guard_agent` (BUILD cấm spawn; bắt `run_in_background: false`) |
+| BUILD giao việc cho agent, hoặc spawn nền làm MAIN sửa code khi agent chưa đo xong | `guard_agent` (BUILD cấm spawn; chặn `run_in_background: true`) |
 | QC viết code hoặc để script trong repo | `guard_qa` (test-writer chỉ ghi test-cases.md) + gate VERIFY báo file lạ ở `tracking/wave-N/` |
 | Deploy khi chưa có sổ hợp đồng / checklist SHIP | `guard_bc` chặn + gate SHIP đòi file BACKWARD-COMPAT, PRODUCTION-READY tồn tại |
 
