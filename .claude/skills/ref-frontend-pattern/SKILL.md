@@ -44,7 +44,7 @@ Web là SPA tĩnh: build ra `dist/` rồi nginx phục vụ (PROTOCOL §4). Nế
 ## 3. Trách nhiệm từng folder
 | Folder | Trách nhiệm | Phụ thuộc |
 |---|---|---|
-| `pages/` | Route entry, compose components | components, hooks, api |
+| `pages/` | Route entry, compose components — chỉ file page (dialog/form/tab dùng trong page → `components/domain/`) | components, hooks — **KHÔNG import `api/`** (query/mutation ở `hooks/`); ngoại lệ: type/helper lỗi `api/errors` |
 | `components/ui/` | Atomic, no business logic | styles |
 | `components/domain/` | Domain widget | hooks, types |
 | `hooks/` | Data fetch, state, side effect | api, stores |
@@ -53,7 +53,8 @@ Web là SPA tĩnh: build ra `dist/` rồi nginx phục vụ (PROTOCOL §4). Nế
 | `router/` | Navigation map + guard | hooks, stores |
 
 ## 4. Forbidden patterns
-- `components/` gọi API trực tiếp — phải qua `hooks/` → `api/`.
+- `components/` hoặc `pages/` gọi API trực tiếp (import `api/` · `useQuery`/`useMutation` viết ngay trong page) — phải qua `hooks/` → `api/`.
+- Thư mục ngoài cây §1 (`lib/`, `auth/`, `services/`…) — cần thêm thì ghi ADR; helper thuần vào `utils/`, guard vào `router/`.
 - `pages/` chứa business logic phức tạp — chuyển vào `hooks/`.
 - `api/` chứa UI logic — chỉ data call.
 - Business logic (price/eligibility) tính ở FE — chỉ render kết quả từ backend/BFF.

@@ -54,30 +54,37 @@ grep -rnE 'new PageResponse<' --include=*.java src/main | grep -v '/common/'
 grep -rnE '(SuccessResponse|ApiResponse)<\s*(Map<|Object>|\?>|List<Map<)' --include=*Controller.java src/main
 grep -rn 'catch (' --include=*Controller.java src/main
 # hằng số (Trục 5): field String cho tập đóng · so literal · tên hằng trùng ≥ 2 class
-grep -rnE "private String (role|status|type|\w+Status|\w+Type|\w+Role);" --include=*.java src/main
-grep -rnE -e '"[A-Z_]{2,}"\.equals\(' -e 'case "[A-Z_]' --include=*.java src/main
+# tập đóng khai String — bám CÁCH DÙNG, không bám tên field (tên field tuỳ dự án): field/record component bị so với literal HOA = tập đóng
+grep -rnE -e '"[A-Z][A-Z0-9_]+"\.equals\(' -e '\.equals\("[A-Z][A-Z0-9_]+"\)' -e 'case "[A-Z][A-Z0-9_]+"' --include=*.java src/main
+grep -rhoE '"[A-Z][A-Z0-9_]+"\.equals\(\s*[a-zA-Z_][a-zA-Z0-9_.]*' --include=*.java src/main | sed -E 's/.*equals\(\s*//; s/.*\.//' | sort | uniq -c | sort -rn   # tên field/getter bị so → mở chỗ khai, khai String = finding ở field gốc
+# đặt sai package — bám ANNOTATION + tên thư mục chuẩn (ref-backend-pattern §2), không bám gốc package (MAJOR)
+grep -rlE '^@Entity' --include=*.java src/main | grep -v '/entities/'
+grep -rlE '@Scheduled' --include=*.java src/main | grep -v '/scheduler/'
+grep -rlE 'extends (Jpa|Crud|PagingAndSorting)Repository' --include=*.java src/main | grep -v '/repository/'
+grep -rlE '^public enum ' --include=*.java src/main | grep -vE '/(enums|exception)/'
+grep -rlE '^@Service' --include=*.java src/main | xargs -r grep -LE 'class \w+ implements '   # @Service không có interface
 grep -rhoE 'static final\s+\S+\s+\w+\s*=' --include=*.java src/main | sed -E 's/\s*=$//' | awk '{print $NF}' | sort | uniq -d
 # bỏ qua test (luật #6) — ra dòng = BLOCKER
 grep -nE '\|\| *true|-x +test|skipTests|ignoreFailures' Makefile build.gradle* 2>/dev/null
 
 # ── quy ước Java (stack-spring-boot §3) ──
-# FQCN inline (MINOR)
-grep -rnE '(^|[^[:alnum:]_."/])(java|javax|jakarta|org|com)\.[a-z0-9_]+(\.[a-z0-9_]+)*\.[A-Z]' --include=*.java src/main | grep -vE ':[0-9]+:\s*(import|package|//|\*|/\*)'
+# FQCN inline (MINOR) — mẫu CHUNG, không phụ thuộc gốc package của dự án (vn./com./io.…): chuỗi chữ thường có dấu chấm rồi tới Class viết hoa, bỏ dòng import/package/comment. Có PMD (ref-backend-config) → đọc báo cáo `UnnecessaryFullyQualifiedName` thay cho grep
+grep -rnE '(^|[^[:alnum:]_."/])[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+\.[A-Z][A-Za-z0-9_]*' --include=*.java src/main | grep -vE ':[0-9]+:\s*(import|package|//|\*|/\*)'
 # import wildcard (MINOR)
 grep -rnE '^import (static )?[[:alnum:]_.]+\.\*;' --include=*.java src
 # var (MINOR)
 grep -rnE '(^|[;({ ])\s*(final )?var [a-z]\w* *[=:]' --include=*.java src/main
-# @Autowired field · LoggerFactory · sysout · printStackTrace · LocalDateTime · @Value (MINOR)
+# @Autowired field · LoggerFactory · sysout · printStackTrace · LocalDateTime · @Value (MAJOR — dòng Coding checklist Trục 5)
 grep -rnE '@Autowired|LoggerFactory\.getLogger|System\.(out|err)\.print|printStackTrace\(' --include=*.java src/main
 grep -rnE '\bLocalDateTime\b|@(org\.springframework\.beans\.factory\.annotation\.)?Value\(' --include=*.java src/main | grep -v ':import '
-# constructor viết tay trong bean — dùng @RequiredArgsConstructor (MINOR)
+# constructor viết tay trong bean — dùng @RequiredArgsConstructor (MAJOR — Trục 5)
 for f in $(grep -rlE '@(Service|Component|RestController|Configuration)' --include=*.java src/main); do c=$(basename $f .java); grep -nE "^\s*(public |protected )?$c\([^)]" $f | sed "s|^|$f:|"; done
 # @Transactional ngoài service/ — job/scheduler bọc cả lô trong 1 transaction (MAJOR)
 grep -rnE '@Transactional\b' --include=*.java src/main | grep -v '/service/'
 # entity / Map ở biên controller (MAJOR)
 grep -rnE '\b[A-Z]\w*Entity\b' --include=*Controller.java src/main | grep -vE 'ResponseEntity|HttpEntity|RequestEntity'
 grep -rnE '@RequestBody\s+(java\.util\.)?Map<' --include=*Controller.java src/main
-# exception chung — GlobalExceptionHandler không map thì thành 500 (MAJOR)
+# exception chung — GlobalExceptionHandler không map → 500 = BLOCKER (dòng "Lỗi không lọt 500" Trục 5) · có map nhưng không mã nghiệp vụ = MAJOR
 grep -rnE 'throw new (RuntimeException|IllegalArgumentException|IllegalStateException|Exception)\(' --include=*.java src/main
 # FK trong migration (MAJOR)
 grep -rniE 'foreign key|references ' src/main/resources/db
@@ -120,7 +127,7 @@ grep -rnE 'AttributeConverter|@Convert\(|Cipher\.getInstance' --include=*.java s
 **Khối quy ước Java + hằng số**: mỗi luật ra dòng = **1 finding GỘP** kèm **số đếm + 2–3 ví dụ `file:dòng`** — vi phạm hàng loạt không được bỏ vì "MINOR". **Khối bảo mật**: dòng nào ra kết quả → mở file xác nhận, severity theo comment; không ra dòng ≠ an toàn, Trục 2 vẫn phải đọc.
 Build/test đỏ → BLOCKER `type=test`, dẫn tên test + dòng lỗi. Coverage < 80% → BLOCKER.
 Lệnh tìm kiếm/danh sách ra dòng → mở từng chỗ, phán theo dòng "API tìm kiếm/danh sách" ở Trục 4 (lọc trong bộ nhớ trên bảng nghiệp vụ = BLOCKER).
-Có mapstruct trong build mà **0 `@Mapper`** = finding MINOR ngay (dep chết + convention vỡ); dòng `setX(getX())` nhiều bất thường (>10) → mở từng cụm phân loại 1-1 thuần vs có-lý-do (chi tiết trục 5 dòng MapStruct) — **số đếm ở đây là bằng chứng phải ghi vào báo cáo**, không được bỏ qua vì "MINOR".
+Map tay: có dòng `setX(getX())` / constructor record ở ngoài `mapper/` → mở từng cụm phân loại **1-1 thuần** (→ finding) vs **có lý do** (logic/điều kiện/tính chéo field → tha) — KHÔNG có ngưỡng số field hay số dòng, KHÔNG né được bằng việc có vài `@Mapper` (ghi kèm tỉ lệ `<số dòng setX(getX())> / <số @Mapper>` làm bằng chứng). Mức theo dòng MapStruct ở Trục 5. **Số đếm là bằng chứng phải ghi vào báo cáo**, không bỏ qua vì "MINOR".
 
 ## 4. Soi theo trục
 
@@ -170,9 +177,9 @@ grep -rnE "(password|secret|api[_-]?key|token)\s*[:=]\s*[\"']?[A-Za-z0-9_/+=-]{8
 
 ### Trục 3 — Forbidden patterns
 
-Mở `stack-spring-boot §review` §Forbidden patterns, đi **TỪNG dòng** bảng. Mỗi dòng tìm được trong code → một
-finding: `description` mở bằng `[stack-spring-boot Forbidden: <cột Cấm>]`, `hậu quả thật` lấy từ cột
-`Vì sao` (viết cụ thể cho chỗ này), `suggested fix` từ cột `Thay bằng`. Lệnh tìm cho các dòng chưa có ở trục 2:
+Mở bảng `stack-spring-boot §review`, đi **TỪNG dòng** bảng. Mỗi dòng tìm được trong code → một
+finding: `description` mở bằng `[stack-spring-boot §review: <cột Cấm>]`, `hậu quả thật` lấy từ cột
+`Hậu quả thật` (viết cụ thể cho chỗ này), `suggested fix` từ cột `Thay bằng`. Lệnh tìm cho các dòng chưa có ở trục 2:
 
 ```bash
 grep -rnE "ddl-auto: *(update|create)" src/main/resources          # ddl-auto
@@ -222,7 +229,7 @@ ArchUnit gác layer/package/cycle (`gradle test` chạy nó). Bạn soi thứ n�
 > 1. **Pattern đã chốt là gì?** Đọc `docs/arch/{name}.md §4` + `docs/adr/*` → **Layered** hay **Hexagonal**?
 > 2. **Dump cây THẬT:** `find src/main/java -type d` (hoặc `tree src/main/java`).
 > 3. **Phân loại hình dạng cây:** nó ra **Layered** (`controller/ · service/ + impl/ · repository/ · entities/ · dto/ · mapper/`) · **Hexagonal** (`domain/ · application/ · adapter/in · adapter/out/...`) · hay **phẳng/tự chế** (mọi class 1 package · tên package tự đặt · không thấy tầng)?
-> 4. **Cây THẬT phải KHỚP pattern ĐÃ CHỐT.** Chốt Layered mà cây không ra tầng · trộn 2 kiểu · phẳng · package tự đặt = **BLOCKER**. Hình dạng chuẩn từng pattern: `ref-backend-pattern §2/§3`.
+> 4. **Cây THẬT phải KHỚP pattern ĐÃ CHỐT.** Chốt Layered mà cây không ra tầng · trộn 2 kiểu · phẳng · package tự đặt = **BLOCKER**. Hình dạng chuẩn từng pattern + **danh sách package tùy chọn được phép**: `ref-backend-pattern §2/§3` (nguồn DUY NHẤT — tên ngoài danh sách = tự đặt). **Modular monolith** (nhiều module trong 1 boundary, kể cả `shared`/`common`): MỖI module là một cây Layered riêng; package con theo tính năng gom entity + repository + service + enum chung một chỗ (vd `shared/audit/{AuditLogEntity,AuditLogRepository,AuditService}`) = tự đặt. Lệnh "đặt sai package" ở §3 Chạy máy là bằng chứng máy cho bước này.
 >
 > Chưa làm 5.0 mà đã kết luận "cấu trúc ổn" = review CHƯA soi cấu trúc, chỉ mới đọc code.
 
@@ -235,8 +242,8 @@ ArchUnit gác layer/package/cycle (`gradle test` chạy nó). Bạn soi thứ n�
 | Đúng tầng: controller map + validate + gọi service interface · nghiệp vụ + transaction ở service · query ở repository · convert ở mapper · không nghiệp vụ trong controller/repository/mapper/config/migration | Đọc controller + mapper | MAJOR |
 | Bean Validation cho input; nghiệp vụ + chuyển trạng thái validate ở service | Đọc DTO + service | MAJOR |
 | Lỗi không lọt 500: exception map qua `GlobalExceptionHandler` → error code typed; input null/rỗng → 400 typed; catch phải log + ném lại/map | Lệnh trục 3 (catch, `.get()`) | BLOCKER |
-| `stack-spring-boot §review` §Coding checklist — đi từng dòng: interface/impl, inject interface · `@RequiredArgsConstructor` + `private final` · MapStruct · `Instant` đúng tầng · id/tenant boxed · Specification thay JPQL `(:x IS NULL OR …)`, `nativeQuery` phải kèm comment `// native: <lý do>` (thiếu = MAJOR) · error code từ enum · `@ConfigurationProperties` · không FQCN/wildcard import · theo convention sẵn có, không tự thêm pattern | `grep -rn -e "@Autowired" -e "LoggerFactory.getLogger" -e "ServiceImpl " J` | MAJOR · FQCN = MINOR |
-| Hằng số đặt đúng chỗ theo bảng 4 loại ở `stack-spring-boot §3 Hằng số`: **(a)** tập giá trị đóng (role/status/type) khai `String` ở entity/principal/DTO, hoặc so literal thay enum — kể cả khi enum đã có mà không dùng (ghi finding ở **field gốc**, không liệt kê từng chỗ so) · **(b)** cùng một hằng số khai ở ≥ 2 class thay vì `constant/{Domain}Constants` · **(c)** tham số nghiệp vụ (số ngày, trần, giờ ca, ngưỡng, TTL) ghi cứng trong class thay vì yml. Hằng số nội bộ chỉ 1 class dùng (`Pattern`, magic byte, header cột export) = **đúng, KHÔNG ghi finding** | Khối "hằng số" ở §3 Chạy máy → mở từng tên trùng xem có cùng ý nghĩa · (c) đọc `static final` số/thời gian trong `service/`·`scheduler/`·`security/`, đối chiếu `DECISIONS` | (a) (b) MAJOR · (c) MINOR, là con số DECISIONS chốt = MAJOR |
+| Coding checklist (`stack-spring-boot §3`) — đi từng dòng: interface/impl, inject interface · `@RequiredArgsConstructor` + `private final` · MapStruct · `Instant` đúng tầng · id/tenant boxed · Specification thay JPQL `(:x IS NULL OR …)`, `nativeQuery` phải kèm comment `// native: <lý do>` (thiếu = MAJOR) · error code từ enum · `@ConfigurationProperties` · không FQCN/wildcard import · theo convention sẵn có, không tự thêm pattern | `grep -rn -e "@Autowired" -e "LoggerFactory.getLogger" -e "ServiceImpl " J` | MAJOR · FQCN = MINOR |
+| Hằng số đặt đúng chỗ theo bảng 4 loại ở `stack-spring-boot §3 Hằng số`: **(a)** tập giá trị đóng (role/status/type) khai `String` ở entity/principal/DTO, hoặc so literal thay enum — kể cả khi enum đã có mà không dùng (ghi finding ở **field gốc**, không liệt kê từng chỗ so) · **(b)** cùng một hằng số khai ở ≥ 2 class thay vì `constant/{Domain}Constants` · **(c)** tham số nghiệp vụ (số ngày, trần, giờ ca, ngưỡng, TTL) ghi cứng trong class thay vì yml. Hằng số nội bộ chỉ 1 class dùng (`Pattern`, magic byte, header cột export) = **đúng, KHÔNG ghi finding** | Khối "hằng số" ở §3 Chạy máy → mở từng tên trùng xem có cùng ý nghĩa · (c) đọc `static final` số/thời gian trong `service/`·`scheduler/`·`security/`, đối chiếu `DECISIONS` | (a) (b) (c) MAJOR (cùng mức dòng "Không hardcode URL/timeout…" Trục 4) |
 | **MapStruct là DEFAULT** (convention stack) — map tay CHỈ khi MapStruct **không biểu diễn nổi** (logic biến đổi/điều kiện/tính chéo field) + nêu lý do. Căn cứ = **bản chất, không đếm field**: map tay 1-1 thuần = finding→MapStruct; map tay có lý do = tha | Hai số đếm map tay ở §3 Chạy máy (`setX(getX())` + constructor record) → mở hàm xem là **gán 1-1 thuần** (→ finding) hay **có logic/điều kiện** MapStruct khó (→ tha) | MINOR (nêu "map tay 1-1 thuần, MapStruct làm được") |
 | Logging (`ref-backend-logging`): `@Slf4j`, JSON structured, MDC traceId/tenantId, mask PII, level đúng, log lỗi đủ ngữ cảnh, async/job có correlation | `grep -rn "MDC" J` | MAJOR |
 | Config (`ref-backend-config`): `application.yml` + `application-{dev,sit,prod}.yml`; Dockerfile multi-stage `bootJar` | `ls src/main/resources/application*.yml Dockerfile` | MAJOR |
@@ -292,7 +299,7 @@ Trả finding về cho phiên chính — MAIN ghi vào `STATE.md §Findings`. M�
 4. **Không chắc → ghi MINOR kèm "cần kiểm chứng"** (chạm tiền · quyền · dữ liệu người khác → giữ MAJOR + `không chắc`, đi xác minh chéo — không hạ MINOR), cột `suggested fix` ghi **cách kiểm chứng** (vd "gọi API bằng token A với
    id bản ghi của B, xem có trả 200 không").
 
-Góp ý **bảo trì/nhất quán được** (trục B) — khi nêu **chi phí cụ thể** hoặc **trích chuẩn** (cây thư mục · `CONVENTIONS` · Glossary). **Vẫn cấm khẩu vị thuần**: thích tên khác không lý do · trừu tượng "để sau dễ mở rộng" · tối ưu chưa đo · coverage%. Style tùy-ca (map 2–3 field tay) → **mặc định tha** (`var` KHÔNG thuộc diện này — `stack-spring-boot §3` cấm, khối quy ước Java ở §3 Chạy máy), chỉ nêu khi che mất ý.
+Góp ý **bảo trì/nhất quán được** (trục B) — khi nêu **chi phí cụ thể** hoặc **trích chuẩn** (cây thư mục · `CONVENTIONS` · Glossary). **Vẫn cấm khẩu vị thuần**: thích tên khác không lý do · trừu tượng "để sau dễ mở rộng" · tối ưu chưa đo · đòi coverage CAO HƠN ngưỡng 80% (dưới ngưỡng = BLOCKER, luật cứng). Style tùy-ca (naming nhỏ, tách/gộp file) → **mặc định tha**. Mục có lệnh ở §3 Chạy máy (`var`, FQCN, map tay 1-1 thuần, String cho tập đóng, đặt sai package…) là **luật cứng, không phải style tùy-ca** — ra dòng là finding theo mức bảng; ngoại lệ chỉ khi có dòng ADR/DECISIONS.
 
 ## 7. Kết luận
 

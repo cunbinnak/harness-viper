@@ -10,7 +10,7 @@ description: Cấu trúc backend boundary — DEFAULT Layered (classic Spring 3-
 > **Load khi:** BUILD backend target — scaffold cấu trúc boundary (`build.md` Bước 3 nêu khi nào nạp).
 > **Quan hệ:** `stack-spring-boot` là convention bắt buộc và trỏ sang file này cho cấu trúc; file này KHÔNG lặp lại rule, chỉ mô tả nơi đặt từng artifact (thuật ngữ khớp phần Layering trong `stack-spring-boot` §3).
 > **Tách bạch:** cấu trúc = file này · config chi tiết (application.yml, security, kafka…) = `ref-backend-config`.
-> **Tuning:** mô hình + layer/package của boundary **đã chốt ở `docs/arch/{name}.md`** (theo ADR backend-architecture). File này KHÔNG quyết lại — chỉ cung cấp layout chuẩn cho mô hình mà arch doc đã chốt. Cây thư mục dưới là khung tối thiểu — package tùy chọn (`event/`, `scheduler/`, `util/`…) chỉ thêm khi boundary cần.
+> **Tuning:** mô hình + layer/package của boundary **đã chốt ở `docs/arch/{name}.md`** (theo ADR backend-architecture). File này KHÔNG quyết lại — chỉ cung cấp layout chuẩn cho mô hình mà arch doc đã chốt. Cây thư mục dưới là **nguồn DUY NHẤT** cho cấu trúc (stack-spring-boot §2 trỏ về đây). Package tùy chọn **được phép** — chỉ thêm khi boundary cần: `event/` · `scheduler/` · `util/` · `security/` (filter / resolver / actor provider của Spring Security) · `infrastructure/` (adapter hạ tầng: cache · storage · mail · client ngoài — `ref-backend-redis`). **Tên ngoài danh sách = package tự đặt** (review-backend 5.0 = BLOCKER) — cần thêm thì ghi ADR. **Modular monolith** (nhiều module trong 1 boundary, kể cả `shared`/`common`): MỖI module là một cây Layered như dưới; KHÔNG gom entity + repository + service + enum theo tính năng vào một package con (vd `shared/audit/`).
 > **Cache/Redis:** có ref skill riêng (pattern interface + impl adapter), KHÔNG mô tả ở file này.
 
 ## 1. Chọn mô hình — **DEFAULT = Layered**
@@ -34,7 +34,7 @@ services/boundaries/{name}/src/main/java/.../{name}/
 │   ├── {Resource}Service.java              # interface use case
 │   └── impl/{Resource}ServiceImpl.java     # @Service, @Transactional, business logic, @RequiredArgsConstructor injection
 ├── repository/
-│   └── {Resource}Repository.java           # Spring Data JPA interface (JPQL/Specification, no nativeQuery)
+│   └── {Resource}Repository.java           # Spring Data JPA interface (JPQL/Specification; nativeQuery chỉ theo stack-spring-boot §3 — kèm `// native: <lý do>`)
 ├── entities/                               # JPA @Entity (KHÔNG để 'model')
 │   └── {Resource}Entity.java               # @Entity: tên {Resource}Entity, no @Data, no FK (liên kết qua id column)
 ├── dto/
@@ -155,8 +155,8 @@ class OrderServiceImpl implements OrderService {
 }
 
 // repository/OrderRepository.java  (Spring Data — auto-impl, JPQL khi cần)
-public interface OrderRepository extends JpaRepository<Order, Long> {
-    Optional<Order> findByCode(String code);
+public interface OrderRepository extends JpaRepository<OrderEntity, Long>, JpaSpecificationExecutor<OrderEntity> {
+    Optional<OrderEntity> findByCodeAndTenantId(String code, Long tenantId);   // {Resource}Entity · mọi query lọc tenant (stack §3)
 }
 ```
 
@@ -499,6 +499,15 @@ class ArchitectureTest {
   // @Entity ở entities/ + tên *Entity
   @ArchTest static final ArchRule entity_pkg = classes().that().areAnnotatedWith(jakarta.persistence.Entity.class)
       .should().resideInAPackage("..entities..").andShould().haveSimpleNameEndingWith("Entity");
+  // đặt đúng package theo ANNOTATION / kiểu — không phụ thuộc gốc package dự án (review-backend §3 lệnh "đặt sai package")
+  @ArchTest static final ArchRule scheduler_pkg = methods().that().areAnnotatedWith(org.springframework.scheduling.annotation.Scheduled.class)
+      .should().beDeclaredInClassesThat().resideInAPackage("..scheduler..");
+  @ArchTest static final ArchRule repo_pkg = classes().that().areAssignableTo(org.springframework.data.repository.Repository.class)
+      .should().resideInAPackage("..repository..");
+  @ArchTest static final ArchRule enum_pkg = classes().that().areEnums().and().areTopLevelClasses()
+      .should().resideInAnyPackage("..enums..", "..exception..");   // *ErrorCode chung ở exception/
+  @ArchTest static final ArchRule service_iface = classes().that().areAnnotatedWith(org.springframework.stereotype.Service.class)
+      .should().resideInAPackage("..service.impl..").andShould().implement(JavaClass.Predicates.resideInAPackage("..service.."));
   // không cycle giữa slice
   @ArchTest static final ArchRule no_cycles = slices().matching("com.{org}.{boundary}.(*)..").should().beFreeOfCycles();
 }
@@ -513,7 +522,7 @@ class ArchitectureTest {
       .adapter("web", "..adapter.in.web..").adapter("persistence", "..adapter.out.persistence..");
 ```
 
-> Rule phải khớp CHÍNH XÁC layout §2/§3 + stack-spring-boot (kẻo false-positive). Thêm rule khi boundary có pattern riêng (event handler, scheduler). ArchUnit chỉ cover **intra-boundary**; cross-boundary FK/import giữ ở review + contract-graph.
+> Rule phải khớp CHÍNH XÁC layout §2/§3 + stack-spring-boot (kẻo false-positive). **Scaffold PHẢI có đủ 7 rule Layered trên** (layered · ctrl_no_repo · entity_pkg · scheduler_pkg · repo_pkg · enum_pkg · service_iface + no_cycles) — thiếu rule = review-backend Trục 5 "ArchitectureTest khớp layout" BLOCKER. Modular monolith: `@AnalyzeClasses` gốc boundary, rule dùng `..xxx..` nên áp mọi module. **Dự án đang chạy mà thêm rule làm đỏ hàng loạt** → không tắt rule: ghi `DECISIONS` (baseline + wave trả nợ), dùng `FreezingArchRule.freeze(rule)` cho vi phạm cũ (vi phạm MỚI vẫn đỏ). Thêm rule khi boundary có pattern riêng (event handler, scheduler). ArchUnit chỉ cover **intra-boundary**; cross-boundary FK/import giữ ở review + contract-graph.
 
 ## 8. Done
 - Cấu trúc khớp mô hình chốt trong ADR backend-architecture + `docs/arch/{name}.md`.

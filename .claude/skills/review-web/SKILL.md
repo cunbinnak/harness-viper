@@ -47,8 +47,13 @@ npm run codegen && git diff --exit-code    # chỉ khi đi qua BFF: codegen ph�
 # a11y: app đang chạy → npx @axe-core/cli <url màn chính>; không chạy được → ghi MINOR "cần kiểm chứng" kèm lý do
 # bỏ qua test (luật #6) — BLOCKER
 grep -nE '\|\| *true|--passWithNoTests' Makefile package.json 2>/dev/null
-# component import thẳng api/actions — phải qua hooks/ (MAJOR)
-grep -rnE "from ['\"]((\.\./)+|@/)(api/|app/.*actions)" src/components
+# component VÀ page import thẳng api/ — query/mutation phải ở hooks/ (MAJOR). Bám THƯ MỤC chuẩn (src/api), không bám alias: khớp mọi kiểu import ('../api/x', '@/api/x', '~/api/x'). Ngoại lệ thành văn: type/helper lỗi `api/errors` import được từ mọi tầng. Có ESLint `no-restricted-imports` (ref-frontend-config) → `npm run lint` đỏ thay cho grep
+grep -rnE "from ['\"][^'\"]*/(api/|app/.*actions)" src/components src/pages 2>/dev/null | grep -vE "/api/errors['\"]"
+grep -rnoE 'use(Query|Mutation|InfiniteQuery)\(' src/pages 2>/dev/null | wc -l   # query/mutation viết ngay trong page — phải 0
+# file không phải page nằm trong pages/ (dialog · form · tab · helper — phải ở components/domain/ hoặc utils/) (MAJOR)
+find src/pages -type f \( -name '*Dialog*' -o -name '*Form.tsx' -o -name '*Tabs*' -o -name '*.ts' \) ! -name '*.test.*' 2>/dev/null
+# px thô ngoài chỗ định nghĩa token (MAJOR — stack-nextjs §3 cấm hex VÀ px; Stylelint ở ref-frontend-config thay grep)
+grep -rnE '[^-a-z][0-9]{2,}px' src --include=*.css --include=*.scss | grep -vE ':[0-9]+:\s*--|tokens?\.(css|scss):'
 # SSR / Server Action / Route Handler — web là SPA tĩnh trên nginx, không chạy được (MAJOR)
 grep -rnE "['\"]use server['\"]|getServerSideProps|getStaticProps|app/api/" src
 # token CSS dùng mà chưa định nghĩa — var() rỗng (BLOCKER)
@@ -58,7 +63,9 @@ grep -rnE "#[0-9a-fA-F]{3,8}\b" src --include=*.css --include=*.scss --include=*
 # mã khối mockup thiếu trong app — chạy ở GỐC repo, bỏ khối của wave sau theo ROADMAP (MAJOR)
 comm -23 <(grep -rhoE 'data-ds="[^"]+"' docs/ux/mockups/<name> | sort -u) <(grep -rhoE 'data-ds="[^"]+"' services/web/<name>/src | sort -u)
 # hằng số (stack-nextjs §3): field string cho tập đóng · route/query key literal lặp (MAJOR)
-grep -rnE "(role|Role|status|Status|type|Type)\??: string" src
+# tập đóng khai string — bám CÁCH DÙNG, không bám tên field: field bị so với literal (`x.kind === 'APPROVED'`) mà kiểu khai `string`
+grep -rnE "(role|Role|status|Status|type|Type|kind|Kind)\??: string" src/types
+grep -rhoE "\.([a-zA-Z]+) *===? *['\"][A-Z][A-Z_]+['\"]" src | sed -E "s/^\.([a-zA-Z]+).*//" | sort | uniq -c | sort -rn   # tên field bị so → mở types/, khai string = finding ở field gốc
 grep -rhoE "(navigate|push|replace)\(['\"\`]/[^'\"\`?]*|(href|to)=['\"]/[^'\"?]*" src | sed -E "s/^[^/]*//" | sort | uniq -c | sort -rn | awk '$1>1'
 grep -rhoE "queryKey: ?\[['\"][^'\"]+" src | sort | uniq -c | sort -rn
 
@@ -67,7 +74,7 @@ grep -rhoE "queryKey: ?\[['\"][^'\"]+" src | sort | uniq -c | sort -rn
 grep -cE "add_header +(Content-Security-Policy|X-Frame-Options|X-Content-Type-Options|Strict-Transport-Security|Referrer-Policy)" nginx.conf 2>/dev/null; grep -cE "async headers\(|headers: *async|Content-Security-Policy" next.config.* 2>/dev/null
 # cookie httpOnly mà thiếu secure (MAJOR)
 grep -rlE "httpOnly: *true" src | xargs -r grep -L "secure"
-# token/phiên vào web storage (MAJOR — chỉ tha khi có dòng ở SECURITY §7, KG/DECISIONS không thay được)
+# token/phiên vào web storage (BLOCKER — cùng mức dòng "Token không nằm trong localStorage" Trục 2; chỉ tha khi có dòng ở SECURITY §7, KG/DECISIONS không thay được)
 grep -rnE "(localStorage|sessionStorage)\.setItem\(" src | grep -v "\.test\."
 # source map ở prod (MINOR)
 grep -nE "sourcemap: *true|productionBrowserSourceMaps: *true" vite.config.* next.config.* 2>/dev/null
@@ -86,7 +93,7 @@ npm audit --omit=dev --audit-level=high || echo "npm audit đỏ hoặc không c
 |---|---|---|
 | Mọi AC có màn/luồng làm đúng (không chỉ giống mockup) | AC → màn trong `SCREEN-MAP.md` → mở page + hook, lần tới lời gọi API | không thấy = BLOCKER · làm nửa = MAJOR |
 | Validation + thông báo lỗi theo `ux` (field · form · global tách rõ, lỗi nằm gần field) | Đọc form | MAJOR |
-| Ca biên `arch/{name}.md §6` phía FE: gửi hai lần (disable khi pending) · bản cũ (xử 409) · rỗng. FE chỉ là lớp tiện — BE thiếu chặn thì ghi finding cho **boundary BE** | Đọc mutation + form | FE thiếu = MINOR · BE thiếu = BLOCKER |
+| Ca biên `arch/{name}.md §6` phía FE: gửi hai lần (disable khi pending) · bản cũ (xử 409) · rỗng. FE chỉ là lớp tiện — BE thiếu chặn thì ghi finding cho **boundary BE** | Đọc mutation + form | FE thiếu = MAJOR (cùng mức dòng "chống double submit" Trục 5) · BE thiếu = BLOCKER |
 
 ### Trục 2 — Bảo mật (phần FE chạm được)
 
@@ -98,7 +105,7 @@ npm audit --omit=dev --audit-level=high || echo "npm audit đỏ hoặc không c
 | | Validate client không phải chốt chặn duy nhất (giá, số lượng, quyền) | Mỗi form → `arch/{backend}.md §3 API` có validate phía server không | BE thiếu = BLOCKER (ghi cho BE) |
 | | Upload: size · type · extension · preview · progress · error theo `ux` | `grep -rn 'type="file"' src` | MAJOR |
 | Danh tính & phân quyền | Token không nằm trong `localStorage`/`sessionStorage` | `grep -rn -e localStorage -e sessionStorage src` → key nào chứa token | BLOCKER |
-| | Route cần đăng nhập có guard; role đọc từ `roles[]` claim, không hardcode | File router · `grep -rnE "role *===? *['\"]" src` | MAJOR |
+| | Route cần đăng nhập có guard; role đọc từ `roles[]` claim | File router · `grep -rnE "role *===? *['\"]" src` → so literal với field **đã khai union type** = HỢP LỆ (`stack-nextjs §3`, TS kiểm lúc compile); chỉ finding khi field khai `string` hoặc role lấy từ chỗ khác `roles[]` | MAJOR |
 | | Ẩn nút theo role không phải chặn — mỗi ô `cấm` của ma trận có chặn ở BE/BFF | Ô `cấm` → endpoint tương ứng trong `arch/{backend}.md §3 API` | BE thiếu = BLOCKER (ghi cho BE) |
 | | Đăng xuất xoá phiên + cache server-state | `grep -rn -e logout -e signOut src` → có `clear()`/reset store | MAJOR |
 | Đường ra | Không hiện lỗi thô (stack, SQL, `error.message` của server) ra UI | `grep -rn -e "rr.message" -e "rror.message" -e ".stack" $UI` | MAJOR |
@@ -113,8 +120,8 @@ grep -rnE "(api[_-]?key|secret|password|private[_-]?key)\s*[:=]\s*[\"'][^\"']{8,
 
 ### Trục 3 — Forbidden patterns
 
-Mở `stack-nextjs §review` §Forbidden patterns, đi **TỪNG dòng** bảng. Mỗi dòng tìm được trong code → một finding:
-`description` mở bằng `[stack-nextjs Forbidden: <cột Cấm>]`, `hậu quả thật` lấy từ cột `Vì sao` (viết cụ thể
+Mở bảng `stack-nextjs §review`, đi **TỪNG dòng** bảng. Mỗi dòng tìm được trong code → một finding:
+`description` mở bằng `[stack-nextjs §review: <cột Cấm>]`, `hậu quả thật` lấy từ cột `Hậu quả thật` (viết cụ thể
 cho chỗ này), `suggested fix` từ cột `Thay bằng`. Lệnh tìm cho các dòng chưa có ở trục 2:
 
 ```bash
@@ -155,7 +162,7 @@ grep -rn -e beforeunload src                                  # chỉ khi form d
 ### Trục 6 — a11y, cấu trúc, test
 
 > **BƯỚC 6.0 — SOI HÌNH DẠNG CÂY TRƯỚC (đọc nội dung code KHÔNG thay được).**
-> (1) pattern FE chốt ở `arch §4`/ADR + `ref-frontend-pattern` là gì? · (2) `find src -maxdepth 2 -type d` dump cây THẬT · (3) **phân loại**: ra `pages/components/hooks/api/stores/router` (Vite §1) · hoặc feature-based đã chốt hay **phẳng/tự chế** (mọi thứ 1 folder · tên tự đặt)? · (4) cây THẬT phải khớp pattern đã chốt — lệch = **BLOCKER**. Chưa làm 6.0 mà kết luận "cấu trúc ổn" = chưa soi cấu trúc.
+> (1) pattern FE chốt ở `arch §4`/ADR + `ref-frontend-pattern` là gì? · (2) `find src -maxdepth 2 -type d` dump cây THẬT · (3) **phân loại**: ra cây `ref-frontend-pattern §1` (nguồn DUY NHẤT — tên thư mục ngoài cây như `lib/`, `auth/`, `config.ts` ở gốc src = tự đặt, trừ khi ADR ghi) · hoặc feature-based **khi ADR chốt kèm cây cụ thể** (không có cây trong ADR = không được coi là feature-based) hay **phẳng/tự chế** (mọi thứ 1 folder · tên tự đặt)? · (4) cây THẬT phải khớp pattern đã chốt — lệch = **BLOCKER**. Chưa làm 6.0 mà kết luận "cấu trúc ổn" = chưa soi cấu trúc.
 
 | Kiểm gì | Tìm ở đâu | Nặng |
 |---|---|---|

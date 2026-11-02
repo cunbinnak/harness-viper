@@ -179,6 +179,85 @@ def code_state() -> dict:
             "dirty": bool(git("status", "--porcelain", "--", "services"))}
 
 
+# ---------------------------------------------- nợ convention TOÀN code (chỉ đếm) ---
+# Review soi diff (nhanh) nên nợ cũ không ai soi lại → đếm vi phạm convention đo được trên TOÀN code mỗi lần chụp,
+# gate so với proof lúc đóng wave trước: số đếm TĂNG = nợ phình (review-<kind> §3 cùng các mẫu này).
+# Mẫu bám thư mục chuẩn của khung + annotation + cách dùng — KHÔNG bám gốc package / alias của dự án.
+_RX = {
+    "fqcn": re.compile(r'(^|[^\w."/])[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+\.[A-Z]\w*'),
+    "var": re.compile(r'(^|[;({ ])\s*(final )?var [a-z]\w* *[=:]'),
+    "map_tay": re.compile(r'\.set[A-Z]\w*\(\w+\.(get|is)[A-Z]'),
+    "so_literal": re.compile(r'"[A-Z][A-Z0-9_]+"\.equals\(|\.equals\("[A-Z][A-Z0-9_]+"\)|case "[A-Z][A-Z0-9_]+"'),
+    "web_px": re.compile(r'[^-a-z][0-9]{2,}px'),
+    "web_hex": re.compile(r'#[0-9a-fA-F]{3,8}\b'),
+    "web_api_import": re.compile(r'from [\'"][^\'"]*/(api)/(?!errors[\'"])'),
+    "web_query": re.compile(r'\buse(Query|Mutation|InfiniteQuery)\('),
+}
+_SKIP_LINE = re.compile(r'^\s*(import |package |//|\*|/\*)')
+
+
+def _files(base: Path, exts: tuple[str, ...]) -> list[Path]:
+    return [p for p in base.rglob("*") if p.is_file() and p.suffix in exts and ".test." not in p.name
+            and "node_modules" not in p.parts] if base.exists() else []
+
+
+def convention_debt() -> dict:
+    """{target: {chỉ số: số đếm}} cho backend Java (services/boundaries/*) và web (services/web/*)."""
+    out: dict[str, dict[str, int]] = {}
+    for svc in sorted((ROOT / "services" / "boundaries").glob("*/")):
+        src = svc / "src" / "main" / "java"
+        files = _files(src, (".java",))
+        if not files:
+            continue
+        c = dict.fromkeys(("fqcn", "var", "map_tay", "so_literal", "entity_sai_cho", "job_sai_cho",
+                           "repo_sai_cho", "enum_sai_cho", "service_khong_interface"), 0)
+        mappers = 0
+        for f in files:
+            text = f.read_text(encoding="utf-8", errors="ignore")
+            rel = f.as_posix()
+            for ln in text.splitlines():
+                if _SKIP_LINE.match(ln):
+                    continue
+                for k in ("fqcn", "var", "map_tay", "so_literal"):
+                    if _RX[k].search(ln):
+                        c[k] += 1
+            mappers += len(re.findall(r'^@Mapper\b', text, flags=re.M))
+            if re.search(r'^@Entity\b', text, flags=re.M) and "/entities/" not in rel:
+                c["entity_sai_cho"] += 1
+            if "@Scheduled" in text and "/scheduler/" not in rel:
+                c["job_sai_cho"] += 1
+            if re.search(r'extends (Jpa|Crud|PagingAndSorting)Repository', text) and "/repository/" not in rel:
+                c["repo_sai_cho"] += 1
+            if re.search(r'^public enum ', text, flags=re.M) and not re.search(r'/(enums|exception)/', rel):
+                c["enum_sai_cho"] += 1
+            if re.search(r'^@Service\b', text, flags=re.M) and not re.search(r'class \w+ implements ', text):
+                c["service_khong_interface"] += 1
+        c["mapper"] = mappers   # để đọc tỉ lệ map_tay / mapper — không phải nợ
+        out[svc.name] = c
+    for svc in sorted((ROOT / "services" / "web").glob("*/")):
+        src = svc / "src"
+        if not src.exists():
+            continue
+        c = dict.fromkeys(("web_api_import", "web_query_trong_page", "web_px", "web_hex"), 0)
+        for f in _files(src, (".ts", ".tsx", ".css", ".scss")):
+            rel = f.relative_to(src).as_posix()
+            text = f.read_text(encoding="utf-8", errors="ignore")
+            in_ui = rel.startswith(("pages/", "components/"))
+            is_style = f.suffix in (".css", ".scss")
+            token_file = re.search(r'tokens?\.(css|scss|ts)$', rel) is not None
+            for ln in text.splitlines():
+                if in_ui and _RX["web_api_import"].search(ln):
+                    c["web_api_import"] += 1
+                if rel.startswith("pages/") and _RX["web_query"].search(ln):
+                    c["web_query_trong_page"] += 1
+                if is_style and not token_file and not ln.strip().startswith("--") and _RX["web_px"].search(ln):
+                    c["web_px"] += 1
+                if not token_file and not ln.strip().startswith(("--", "//", "/*", "*")) and _RX["web_hex"].search(ln):
+                    c["web_hex"] += 1
+        out[svc.name] = c
+    return out
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--wave", default=None)
@@ -206,6 +285,7 @@ def main(argv: list[str]) -> int:
         "integration": integration,
         "code": code,         # commit mới nhất chạm services/ + còn sửa dở không — gate đòi đúng commit hiện tại
         "targets": targets,   # per-target tagged: {target, kind, health, healthy} — gate đối chiếu ROADMAP
+        "convention_debt": convention_debt(),   # nợ convention TOÀN code — gate so với proof đóng wave trước (không được tăng)
         "note": "HARNESS capture_proof.py — agent KHÔNG được ghi (guard_proof chặn Write/Edit).",
     }
     out = ROOT / "tracking" / f"wave-{wave}" / "proof.json"

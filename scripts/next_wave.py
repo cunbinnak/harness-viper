@@ -162,6 +162,22 @@ def leak_count(state_text: str, tc_text: str) -> int:
     return sum(m["leak_find"].values()) + len(m["tc_fail"]) + len(m["tc_r"])
 
 
+_CODE = re.compile(r'\b([A-Z]{1,3}\d*-[A-Z]?\d+[a-z]?)\b')
+
+
+def backlog_missing(state_text: str, roadmap_text: str) -> list[str]:
+    """Mã finding có Xử lý = backlog (mọi severity) mà KHÔNG có trong docs/ROADMAP.md — /next-wave Bước 1 phải gom
+    trước khi STATE bị reset, sót = nợ rơi mất (không wave nào trả)."""
+    out = []
+    for row in _rows(_findings(state_text)):
+        if len(row) < 5 or "backlog" not in row[4].lower() or not re.search(r"BLOCKER|MAJOR|MINOR", row[2].upper()):
+            continue
+        m = _CODE.search(row[3])
+        if m and m.group(1) not in roadmap_text:
+            out.append(m.group(1))
+    return out
+
+
 def _summary(m: dict) -> str:
     tot = sum(c["tổng"] for c in m["by"].values())
     bac = sum(c["bác-sai"] + c["bác-cố-ý"] for c in m["by"].values())
@@ -190,6 +206,11 @@ def print_review_report(n: int, state_text: str) -> None:
             print(f"    · {label}: {', '.join(items[:12])}" + (f" … (+{len(items) - 12})" if len(items) > 12 else ""))
     if leaks:
         print("    → mỗi ứng viên: reviewer/bug-hunter CÓ báo chỗ này không? Không → lỗi lọt: gộp theo MẪU → máy > §Invariants > §Review-notes")
+    rm = ROOT / "docs" / "ROADMAP.md"
+    lost = backlog_missing(state_text, rm.read_text(encoding="utf-8") if rm.exists() else "")
+    if lost:
+        print(f"    ! {len(lost)} finding Xử lý = backlog CHƯA có trong ROADMAP: {', '.join(lost[:15])}"
+              + (f" … (+{len(lost) - 15})" if len(lost) > 15 else "") + " — gom vào ROADMAP §backlog TRƯỚC --go (nợ không wave nào trả)")
     trend = []
     for p in sorted((ROOT / "archive").glob("wave-*/STATE.md"), key=lambda p: int(re.sub(r"\D", "", p.parent.name) or 0)):
         k = p.parent.name.split("-")[-1]

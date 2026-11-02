@@ -14,7 +14,7 @@ BUILD target web (scaffold/code) · VERIFY (reviewer/bug-hunter đọc **§revie
 ## §2 Scaffold
 - Vào `services/web/<name>/`. Dùng CLI chính chủ: Vite (`npm create vite`) là mặc định; chọn Next thì chỉ chế độ xuất tĩnh (`output: 'export'`). TypeScript `strict: true`.
 - **Web luôn là SPA tĩnh**: build ra `dist/` rồi nginx phục vụ (PROTOCOL §4). Không dùng Server Component, Server Action, Route Handler hay SSR — nginx không chạy được chúng, và khung không có đường chạy thật cho chúng.
-- Layout: `pages`/`components`/`hooks`/`api`/`stores`/`router`.
+- Layout: `pages`/`components`/`hooks`/`api`/`stores`/`router` — **cây đầy đủ: `ref-frontend-pattern §1`, nguồn DUY NHẤT**. Page KHÔNG gọi `api/` trực tiếp: query/mutation đặt ở `hooks/` (page chỉ gọi hook).
 - **Design token**: nếu ADR chọn ui-kit (khuyến nghị **Ant Design 5**) → map `docs/DESIGN-SYSTEM.md §2` vào theme (`ConfigProvider`), dùng component library thật. Nếu **Tailwind** → map token vào `theme.extend.colors/spacing/borderRadius` trong `tailwind.config` — **CẤM dùng palette mặc định** (`blue-600`...): primary trên màn phải là token §2, không phải màu Tailwind gốc. Nếu plain-CSS → copy token vào `:root`, dùng `var(--...)`. Map **trước màn đầu tiên** — theme config là việc của scaffold, không phải "để sau".
 
 ## §3 Convention (React/TS — bắt buộc)
@@ -35,7 +35,7 @@ BUILD target web (scaffold/code) · VERIFY (reviewer/bug-hunter đọc **§revie
 - **Auth**: token theo auth design (**KHÔNG localStorage** — httpOnly/in-memory); logout `queryClient.clear()`.
 - **a11y**: semantic HTML (`button`/`a`/`label`/`input`); icon button có `aria-label`; màu không là tín hiệu duy nhất. axe 0 critical.
 - **Mã màn/khối** (hợp đồng với mockup — `picky` diff theo đây): gốc mỗi trang/modal/tab gắn `data-screen="<Mã màn SCREEN-MAP>"`; mỗi khối gắn `data-ds="<mã khối>"` đúng như mockup. Thiếu mã = picky không so được = finding.
-- **Styling**: token/theme cho màu/spacing/typography — **không hardcode hex/px** (guard_ds chặn ở mockup). Component đủ `:hover`/`:focus-visible`/`disabled`.
+- **Styling**: token/theme cho màu/spacing/typography — **không hardcode hex/px** (guard_ds chặn ở mockup; code: Stylelint `ref-frontend-config` chặn ở `npm run lint`). Component đủ `:hover`/`:focus-visible`/`disabled`.
 - **Test**: Vitest + RTL + **MSW** (mock network boundary); assert theo hành vi (role/label/text); dữ liệu mock có kiểu theo contract `arch §3` (mock lệch hệ thật = test xanh giả). Coverage ≥ **60%**. Mẫu: **`ref-frontend-test`**.
 
 ## §4 make (điền thân vào `services/web/<name>/Makefile` — root Makefile dispatch tới)

@@ -83,7 +83,7 @@ grep -rnE "(api[_-]?key|secret|password|token)\s*[:=]\s*[\"'][A-Za-z0-9_-]{12,}"
 ### Trục 3 — Forbidden patterns
 
 Mở `stack-bff` §review, đi **TỪNG dòng** bảng. Mỗi dòng tìm được trong code → một finding:
-`description` mở bằng `[stack-bff Forbidden: <cột Cấm>]`, `hậu quả thật` lấy từ cột `Vì sao` (viết cụ thể
+`description` mở bằng `[stack-bff §review: <cột Cấm>]`, `hậu quả thật` lấy từ cột `Hậu quả thật` (viết cụ thể
 cho chỗ này), `suggested fix` từ cột `Thay bằng`. Lệnh tìm cho các dòng chưa có ở trục 2:
 
 ```bash
@@ -134,7 +134,7 @@ Trả finding về cho phiên chính — MAIN ghi vào `STATE.md §Findings`. M�
 [severity] file:dòng — [nguồn] hỏng thế nào → đề xuất
 ```
 
-- `[nguồn]`: `[FEAT-X AC-2]` · `[Bảo mật: <nhóm>]` · `[stack-bff Forbidden: <cột Cấm>]` · `[arch/{name}.md integration]` · `[DECISIONS <ngày>]`.
+- `[nguồn]`: `[FEAT-X AC-2]` · `[Bảo mật: <nhóm>]` · `[stack-bff §review: <cột Cấm>]` · `[arch/{name}.md integration]` · `[DECISIONS <ngày>]`.
 - **BLOCKER** — AC không có dữ liệu · lủng bảo mật · rò dữ liệu giữa người dùng · schema breaking.
   **MAJOR** — nên sửa trước bàn giao. **MINOR** — không chặn. Không chắc thì ghi MINOR kèm "cần kiểm chứng: <cách>" — **trừ khi chạm tiền · quyền · dữ liệu người khác**: giữ MAJOR + `không chắc` → xác minh chéo (verify.md Bước 2b), KHÔNG hạ MINOR.
   Ý thích cá nhân không bao giờ là BLOCKER.

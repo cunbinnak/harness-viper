@@ -255,6 +255,7 @@ plugins {
     id 'io.spring.dependency-management' version '1.1.7'
     id 'java'
     id 'jacoco'
+    id 'pmd'      // plugin có sẵn của Gradle — `check` tự chạy pmdMain: convention máy chặn (stack-spring-boot §3), đọc cú pháp nên KHÔNG phụ thuộc gốc package
 }
 
 group = 'com.<org>'
@@ -292,7 +293,31 @@ jacocoTestCoverageVerification {
     }
 }
 check.dependsOn jacocoTestCoverageVerification
+
+pmd {
+    toolVersion = '7.7.0'
+    ruleSetFiles = files('config/pmd/ruleset.xml')
+    ruleSets = []                 // chỉ dùng ruleset của khung, không bộ mặc định
+    consoleOutput = true
+    ignoreFailures = false        // vi phạm = `check` ĐỎ ngay ở BUILD. Dự án đang chạy có nợ cũ → xem ghi chú baseline dưới
+}
+tasks.named('pmdTest') { enabled = false }
 ```
+
+`config/pmd/ruleset.xml` (commit cùng scaffold):
+```xml
+<?xml version="1.0"?>
+<ruleset name="harness-java" xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+  <description>Convention đo được của stack-spring-boot §3 — máy chặn, review không phải phán</description>
+  <rule ref="category/java/codestyle.xml/UnnecessaryFullyQualifiedName"/>  <!-- không FQCN inline -->
+  <rule ref="category/java/codestyle.xml/UseExplicitTypes"/>               <!-- không var -->
+  <rule ref="category/java/codestyle.xml/UnnecessaryImport"/>
+</ruleset>
+```
+> Luật cây/package (entity, repository, scheduler, enum, service có interface) do **ArchUnit** chặn (`ref-backend-pattern §7.5`); wildcard import · `"X".equals` · map tay 1-1 vẫn soi bằng lệnh ở `review-backend §3`.
+> **Baseline cho dự án đang chạy** (bật PMD/ArchUnit lần đầu mà đỏ hàng loạt): KHÔNG tắt luật, KHÔNG xoá rule. Ghi 1 dòng `DECISIONS` (số vi phạm lúc bật + wave trả nợ) → PMD tạm `ignoreFailures = true`, ArchUnit dùng `FreezingArchRule` → `capture_proof.py` đếm vi phạm toàn code mỗi wave, gate báo khi số đếm TĂNG (nợ không được phình). Trả hết nợ → bật lại `ignoreFailures = false`.
 
 > Gradle wrapper PHẢI commit: `gradle wrapper --gradle-version 8.7`
 

@@ -26,7 +26,7 @@ Spawn 2 agent **cùng 1 message (song song), foreground**, **chỉ đọc code, 
 
 **`reviewer` — code có AN TOÀN chạy + BẢO TRÌ được không?** (senior/team-lead, **2 trục** — chi tiết `.claude/agents/reviewer.md`)
 - **Trục A · An toàn/đúng** (hỏng = hại NGAY → BLOCKER/MAJOR): bảo mật (secret · validate **server** · SQL nối chuỗi · lộ entity/lỗi nội bộ) · phân quyền dữ liệu (id kèm owner/tenant) · **forbidden patterns** stack · toàn vẹn transaction · lệch `DECISIONS`/`arch`/`TECHSTACK` đã chốt (stack/version khớp mức TECHSTACK khai).
-- **Trục B · Bảo trì/nhất quán** (vẫn chạy nhưng đắt MAI SAU → MAJOR/MINOR, **không chặn**): cấu trúc khớp **kiến trúc đã chốt** (`arch §4` — Layered/DDD, không trộn) · convert DTO map tay nhiều → MapStruct · logic đúng tầng · naming khớp Glossary · **chất lượng test**. Chỉ báo khi nêu **chi phí bảo trì cụ thể**; style tùy-ca (`var`…) **mặc định tha**.
+- **Trục B · Bảo trì/nhất quán** (vẫn chạy nhưng đắt MAI SAU → MAJOR/MINOR, **không chặn** — trừ mục `review-<kind>` ghi BLOCKER: cây lệch pattern · coverage dưới ngưỡng · thiếu ArchitectureTest): cấu trúc khớp **kiến trúc đã chốt** (`arch §4` — Layered/DDD, không trộn) · convert DTO map tay 1-1 thuần → MapStruct (không đếm field) · logic đúng tầng · naming khớp Glossary · **chất lượng test**. Luật CỨNG (có lệnh máy ở `review-<kind> §3` / bảng cấm stack — `var`, FQCN, map tay 1-1, cây lệch…) thấy là báo theo mức bảng; luật PHÁN chỉ báo khi nêu **chi phí bảo trì cụ thể**, style tùy-ca (naming nhỏ, tách/gộp file) **mặc định tha**. Mức nặng chỉ lấy từ `review-<kind>` (`reviewer.md §Nguồn luật`).
 
 **`bug-hunter` — code có LÀM ĐÚNG như DOC không?** (đối chiếu spec, soi theo thứ tự)
 1. Mỗi AC in-scope → tìm code hiện thực: **có tồn tại? đúng mô tả? hay chỉ nửa vời?**
@@ -42,11 +42,12 @@ Spawn 2 agent **cùng 1 message (song song), foreground**, **chỉ đọc code, 
 - **Wave ≥ 2 — `reviewer` ghi thêm mục `Chức năng cũ bị chạm`** (nghiệp vụ, không tên file; mỗi dòng xếp loại `A` code chỉ đi qua luồng cũ / `B` code sửa logic mà AC cũ dựa vào; chi tiết `reviewer.md`; lượt re-review ở Bước 5 ghi lại mục này cho diff của lượt sửa): MAIN **chuyển NGUYÊN VĂN** mục này cho `test-writer` ở 3a và cho `bug-hunter` ở 3b, không tự thêm hay bớt — QC không đọc code nên đây là tín hiệu độc lập về phụ thuộc ngầm trong code.
 Học được điều mới về target → append `knowledge-base/{name}.md`.
 
-### 2b — Xác minh chéo (BLOCKER/MAJOR một bên báo — trước khi MAIN sửa)
+### 2b — Xác minh chéo (BLOCKER/MAJOR **trục A** một bên báo — trước khi MAIN sửa)
 Sửa theo một finding sai tốn đủ một chu trình (sửa → rebuild → rà lại) và có thể đẻ lỗi mới. Spawn **cùng 1 message, song song, foreground**: `bug-hunter` **chế độ XÁC MINH** các BLOCKER/MAJOR chỉ `reviewer` báo · `reviewer` **chế độ XÁC MINH** các BLOCKER/MAJOR chỉ `bug-hunter` báo (dòng hai agent cùng báo: bỏ qua). Mỗi agent chỉ mở đúng `file:dòng` được giao, không tìm finding mới. Kết luận từng mã:
 - `thật` / `không chắc` → giữ, sửa ở 2c (**nghi thì giữ** — bỏ sót một bug đắt hơn sửa thừa một chỗ).
 - `không thật` (kèm bằng chứng `file:dòng`) → Xử lý = `bác — <agent xác minh> xác minh: <lý do>`, không sửa. **MAIN KHÔNG tự bác** (người sửa không tự gạt finding về bài mình).
 - MINOR không xác minh (đằng nào cũng vào backlog) — trừ MINOR ghi `không chắc` mà chạm tiền · quyền · dữ liệu: nâng MAJOR, xác minh như trên.
+- **Trục B / convention / cấu trúc KHÔNG xác minh chéo** — hai agent nạp bộ luật khác nhau (`bug-hunter` không nạp CONVENTIONS / `ref-*`), cho agent kia phán lại = thêm một nguồn chập chờn. Finding trục B phải kèm **bằng chứng máy** (lệnh `review-<kind> §3` + số đếm, hoặc output PMD / ArchUnit / ESLint): có bằng chứng = giữ; không có lệnh máy nào chứng minh = luật PHÁN → giữ nếu nêu được chi phí bảo trì cụ thể, không thì MAIN ghi `nghi sai` cho chính `reviewer` xác nhận ở cuối lượt.
 Không có BLOCKER/MAJOR một-bên nào → bỏ 2b.
 
 ### 2c — MAIN sửa lỗi review (điểm sửa 1 — mở **Lượt 1**)

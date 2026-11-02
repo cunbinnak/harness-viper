@@ -713,6 +713,7 @@ def gate_build(r: Report) -> None:
         _check_reviewed(r, wave)
     else:
         r.note("wave 1 — miễn wave_reviewed (fresh từ DOCUMENT)")
+    _check_convention_debt(r, wave)
     # bất biến chuyển wave: đang BUILD thì VERIFY/SHIP chưa thể xong; wave trước phải đóng bằng next_wave.py + commit
     leftover = [ph for ph in ("VERIFY", "SHIP") if re.search(r"- \[[xX]\]", section("STATE.md", ph))]
     r.check(not leftover, "không còn ô VERIFY/SHIP đã tick khi đang BUILD"
@@ -805,12 +806,39 @@ def _check_impact(r: "Report", wave: str, rows: list[dict], text: str) -> None:
         r.note(f"TC cũ chọn chạy lại: {len(carried)} / {len(known)} TC ở archive")
 
 
+def _check_convention_debt(r: Report, wave: str) -> None:
+    """Nợ convention TOÀN code (proof.json `convention_debt`, capture_proof đếm) so với proof lúc đóng wave trước —
+    CHỈ BÁO. Review soi diff nên nợ cũ không ai soi lại; chỉ số TĂNG = nợ phình (luật cứng của review-<kind> §3)."""
+    try:
+        cur = json.loads(read(f"tracking/wave-{wave}/proof.json") or "{}").get("convention_debt") or {}
+    except Exception:
+        return
+    if not cur:
+        return
+    prev = str(int(wave) - 1) if wave.isdigit() else ""
+    try:
+        old = json.loads(read(f"archive/wave-{prev}/tracking/wave-{prev}/proof.json") or "{}").get("convention_debt") or {}
+    except Exception:
+        old = {}
+    if not old:
+        r.note("nợ convention (toàn code): " + " · ".join(
+            f"{t}: " + ", ".join(f"{k} {v}" for k, v in c.items() if v and k != "mapper") for t, c in cur.items())
+            + " — chưa có mốc wave trước, wave này làm mốc")
+        return
+    up = [f"{t}.{k} {old[t][k]}→{v}" for t, c in cur.items() for k, v in c.items()
+          if k != "mapper" and t in old and k in old[t] and v > old[t][k]]
+    if up:
+        r.note(f"nợ convention TĂNG so với đóng wave {prev}: {', '.join(up[:10])} — luật cứng (review-<kind> §3 · PMD/ArchUnit/ESLint), "
+               "sửa phần mới thêm hoặc ghi DECISIONS baseline + wave trả nợ")
+
+
 def gate_verify(r: Report) -> None:
     wave = state_wave()
     tc = f"tracking/wave-{wave}/test-cases.md"
     txt = read(tc)
     rows = tc_rows(txt)   # khung templates/TEMPLATE.test-cases.md — đọc theo TÊN cột
     r.check(exists(tc) and bool(rows), f"{tc}: có bảng TC (khung TEMPLATE.test-cases.md)")
+    _check_convention_debt(r, wave)
     extra = tracking_extras(wave)
     r.check(not extra, f"tracking/wave-{wave}/ chỉ có 3 file (luật #9: test-cases.md · fidelity.md · proof.json)"
             + (f" — THỪA: {', '.join(extra[:5])} (script/ảnh/log là file tạm → để NGOÀI repo, dọn đi)" if extra else ""))
@@ -932,6 +960,14 @@ def _check_review_layer(r: Report, prev: str) -> None:
     base = _git("log", "-1", "--format=%H", "--", f"archive/wave-{int(prev) - 1}") if int(prev) > 1 else ""
     touched = _git("log", "--format=%H", *([f"{base}..HEAD"] if base else []), "--", "knowledge-base") \
         or _git("status", "--porcelain", "--", "knowledge-base")
+    try:
+        from next_wave import backlog_missing
+        lost = backlog_missing(read(f"{arch}/STATE.md"), read("docs/ROADMAP.md"))
+    except Exception:
+        lost = []
+    if lost:
+        r.note(f"{len(lost)} finding wave {prev} ghi `backlog` mà KHÔNG có trong ROADMAP: {', '.join(lost[:10])} — "
+               "gom vào ROADMAP §backlog, mỗi dòng mở đầu bằng mã gốc (next-wave.md Bước 1) — không mã thì không đối chiếu được = nợ rơi mất")
     if leaks and not touched:
         r.note(f"wave {prev} có {leaks} ứng viên lỗi lọt (`python scripts/next_wave.py` liệt kê) mà knowledge-base/ không đổi "
                "từ mốc đóng wave trước — chưa rà lớp kiểm (next-wave.md Bước 1): lỗi lọt → gộp MẪU → máy > §Invariants > §Review-notes")

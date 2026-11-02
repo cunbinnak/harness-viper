@@ -21,7 +21,7 @@ description: Mẫu cấu hình FE — package.json scripts, env vars, build conf
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "lint": "eslint src --ext .ts,.tsx",
+    "lint": "eslint src --ext .ts,.tsx && stylelint \"src/**/*.{css,scss}\"",
     "lint:fix": "eslint src --ext .ts,.tsx --fix",
     "a11y": "vitest run --testPathPattern=a11y",
     "typecheck": "tsc --noEmit"
@@ -124,9 +124,39 @@ EXPOSE 80
   "rules": {
     "no-console": ["warn", { "allow": ["warn", "error"] }],
     "@typescript-eslint/no-unused-vars": "error"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/pages/**", "src/components/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [
+          { "group": ["**/api/*", "!**/api/errors"], "message": "page/component không gọi api/ trực tiếp — qua hooks/ (ref-frontend-pattern §3)" }
+        ] }],
+        "no-restricted-syntax": ["error", {
+          "selector": "CallExpression[callee.name=/^use(Query|Mutation|InfiniteQuery)$/]",
+          "message": "query/mutation đặt ở hooks/, page/component chỉ gọi hook (stack-nextjs §3)"
+        }]
+      }
+    }
+  ]
 }
 ```
+> Luật bám **thư mục chuẩn** (`src/api`, `src/pages`, `src/components`, `src/hooks` — `ref-frontend-pattern §1`), không bám alias: `'../api/x'`, `'@/api/x'`, `'~/api/x'` đều khớp `**/api/*`. Convention đo được giao cho máy (`npm run lint` trong `make check`) → chặn từ BUILD, review không phải phán.
+
+```json
+// .stylelintrc.json — devDependencies: stylelint (không cần config preset)
+{
+  "rules": {
+    "color-no-hex": true,
+    "unit-disallowed-list": ["px", { "ignoreProperties": { "px": ["/^border/", "outline", "outline-offset", "box-shadow"] } }]
+  },
+  "overrides": [
+    { "files": ["src/styles/tokens.css"], "rules": { "color-no-hex": null, "unit-disallowed-list": null } }
+  ]
+}
+```
+> Token màu / spacing chỉ khai ở `src/styles/tokens.css` (`:root { --space-4: 16px; … }`), mọi chỗ khác dùng `var(--…)` (stack-nextjs §3 Styling).
+> **Baseline cho dự án đang chạy** (bật luật lần đầu mà đỏ hàng loạt): KHÔNG tắt luật. Ghi 1 dòng `DECISIONS` (số vi phạm lúc bật + wave trả nợ), tạm hạ rule mới về `"warn"` → `capture_proof.py` đếm vi phạm toàn code mỗi wave, gate báo khi số đếm TĂNG. Trả hết nợ → về `"error"`.
 
 ## Forbidden config patterns
 

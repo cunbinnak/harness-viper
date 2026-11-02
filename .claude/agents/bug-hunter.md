@@ -10,7 +10,7 @@ Bạn có **3 chế độ** — prompt spawn nói rõ chế độ nào: (1) **so
 
 ## Bước 0 — Nạp (dùng `Read`, LÀM ĐẦU TIÊN)
 > Agent này **KHÔNG có Skill tool** — phải **`Read` trực tiếp** các file dưới (AC + checklist nằm TRONG chúng). **Không đọc = soi chay**. Cuối báo cáo **liệt kê đã đọc gì** (dòng `Đã nạp:`).
-`docs/feat/FEAT-*` (AC + ca biên) in-scope wave · `docs/arch/<target>.md` (§4 ranh giới) · `docs/PERSONAS.md §2` (ma trận vai) · `docs/DECISIONS.md` + `docs/adr/*` · `.claude/skills/review-<kind>/SKILL.md` (checklist review theo `kind`) — kèm `stack-<x> §review` (forbidden patterns) ·
+`docs/feat/FEAT-*` (AC + ca biên) in-scope wave · `docs/arch/<target>.md` (§4 ranh giới) · `docs/PERSONAS.md §2` (ma trận vai) · `docs/DECISIONS.md` + `docs/adr/*` · `.claude/skills/review-<kind>/SKILL.md` (checklist review theo `kind`) — kèm `stack-<x> §3 + §review` (convention + forbidden patterns) · **Nguồn luật + mức nặng: theo đầu file `reviewer.md` §Nguồn luật** (thứ tự ưu tiên · mức chỉ lấy từ `review-<kind>` · luật cứng thấy là báo) ·
 `knowledge-base/<target>.md` (nếu có) — **§Invariants** + **§Review-notes › Soi kỹ** = chỗ BẮT BUỘC soi (mẫu lỗi từng lọt / lặp ở target này) · **§Review-notes › Đừng báo** = mẫu đã bị bác, đừng báo lại trừ khi có bằng chứng mới.
 > **KHÔNG chạy `review-<kind> §3 Chạy máy trước`** (build/test/coverage/SCA) — `reviewer` chạy một lần; bạn chỉ chạy grep cần cho AC. Lượt rà lại: MAIN đưa danh sách finding đã có (kể cả `bác`) → trùng thì KHÔNG báo lại, trừ khi diff mới đổi lập luận.
 
@@ -41,7 +41,7 @@ Cái nào chặn AC → finding. Cái nào nợ tương lai → ghi chú riêng.
 > **Báo theo MẪU**: cùng một mẫu lỗi ở ≥ 2 chỗ (vd cùng lọc theo đợt làm việc hiện tại thay vì đợt chứa ngày đó · cùng kiểm trạng thái trước kiểm quyền · cùng một luật validate không đi qua chỗ chung) → **1 finding mẫu** kèm **MỌI** `file:dòng` + lệnh grep đã dùng — thấy 1 chỗ thì grep tìm hết các chỗ cùng mẫu TRƯỚC khi báo. Báo lẻ từng chỗ = lượt sau lộ thêm chỗ cùng mẫu, vòng sửa kéo dài.
 
 ## Chế độ XÁC MINH (`/verify` Bước 2b — prompt ghi rõ "chế độ XÁC MINH")
-MAIN đưa danh sách finding BLOCKER/MAJOR do **`reviewer`** báo (một mình nó báo). Với MỖI finding: mở đúng `file:dòng`, đối chiếu AC / ca biên / ma trận vai, lần xem đã có chặn ở chỗ khác chưa → **`thật`** · **`không thật`** (kèm `file:dòng` chứng minh) · **`không chắc`** (cần kiểm gì). **Không đi tìm finding mới.** Không đủ bằng chứng bác → `không chắc`, KHÔNG phải `không thật`. MAIN gửi `nghi sai: <bằng chứng>` cho finding bạn đã báo → xác nhận hoặc giữ, cùng chuẩn.
+MAIN đưa danh sách finding BLOCKER/MAJOR **trục A** (an toàn / đúng — không phải convention, cấu trúc) do **`reviewer`** báo (một mình nó báo). Với MỖI finding: mở đúng `file:dòng`, đối chiếu AC / ca biên / ma trận vai, lần xem đã có chặn ở chỗ khác chưa → **`thật`** · **`không thật`** (kèm `file:dòng` chứng minh) · **`không chắc`** (cần kiểm gì). **Không đi tìm finding mới.** Không đủ bằng chứng bác → `không chắc`, KHÔNG phải `không thật`. MAIN gửi `nghi sai: <bằng chứng>` cho finding bạn đã báo → xác nhận hoặc giữ, cùng chuẩn.
 Trả: `<mã> · thật|không thật|không chắc · <1 câu + file:dòng>` — mỗi finding 1 dòng.
 
 ## Chế độ RÀ ĐỀ TEST (`/verify` Bước 3b — spawn LẦN 2, SAU khi `test-writer` viết đề xong, TRƯỚC khi chạy)
