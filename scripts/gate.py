@@ -882,7 +882,8 @@ def gate_verify(r: Report) -> None:
     # §Findings: BLOCKER/MAJOR chỉ coi là đã xử khi agent xác nhận đã sửa, hoặc đã đẩy backlog
     open_major = [row for row in table_rows(section("STATE.md", "Findings"))
                   if len(row) >= 5 and re.search(r"BLOCKER|MAJOR", row[2].upper())
-                  and (not re.search(r"fixed.*xác nhận|backlog|bác.*xác minh", row[4], re.I)
+                  and (re.search(r"chưa đạt|bác nhầm", row[4], re.I)   # mở lại sau khi TC / dogfood thấy lỗi còn
+                       or not re.search(r"fixed.*xác nhận|backlog|bác.*xác minh", row[4], re.I)
                        or ("BLOCKER" in row[2].upper() and re.search(r"hết 3 lượt", row[4], re.I)))]   # BLOCKER không được chuyển
     r.check(not open_major, "§Findings: hết BLOCKER/MAJOR chưa xử (Xử lý = `fixed — <agent> xác nhận` · `bác — <agent> xác minh` · `backlog`; "
             "hết 3 lượt chỉ MAJOR được chuyển `backlog — hết 3 lượt`, BLOCKER còn mở = KHÔNG ĐẠT)"

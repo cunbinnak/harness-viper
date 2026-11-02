@@ -104,6 +104,10 @@ def _findings(state_text: str) -> str:
 
 def _disposition(row: list[str]) -> str:
     x = " ".join(row[3:5]).lower()
+    if "chưa đạt" in row[4].lower():
+        return "chưa-đạt"      # đã sửa (2c / lượt trước) mà TC / dogfood còn thấy lỗi
+    if "bác nhầm" in row[4].lower():
+        return "bác-nhầm"      # bị bác mà TC / dogfood thấy lỗi thật — bước xác minh chéo sai
     if "bác" in x:
         return "bác-cố-ý" if "cố ý" in x else "bác-sai"
     if re.search(r"có[- ]từ[- ]trước", x):
@@ -128,7 +132,7 @@ def wave_metrics(state_text: str, tc_text: str) -> dict:
             continue   # dòng `Lượt k — sửa …` / dòng trống
         src = (re.split(r"[\s(,·/]", row[1].replace("`", "").strip().lower()) or ["?"])[0] or "?"
         d = _disposition(row)
-        c = by.setdefault(src, dict.fromkeys(("tổng", "fixed", "bác-sai", "bác-cố-ý", "có-từ-trước", "backlog", "mở"), 0))
+        c = by.setdefault(src, dict.fromkeys(("tổng", "fixed", "bác-sai", "bác-cố-ý", "có-từ-trước", "backlog", "mở", "chưa-đạt", "bác-nhầm"), 0))
         c["tổng"] += 1
         c[d] += 1
         if d.startswith("bác"):
@@ -182,7 +186,9 @@ def _summary(m: dict) -> str:
     tot = sum(c["tổng"] for c in m["by"].values())
     bac = sum(c["bác-sai"] + c["bác-cố-ý"] for c in m["by"].values())
     pct = f"{100 * bac // tot}%" if tot else "—"
-    return (f"finding {tot} · bị bác {bac} ({pct}) · lượt sửa {m['rounds']} · "
+    reo = sum(c.get("chưa-đạt", 0) for c in m["by"].values())
+    wrong = sum(c.get("bác-nhầm", 0) for c in m["by"].values())
+    return (f"finding {tot} · bị bác {bac} ({pct}) · bác nhầm {wrong} · sửa chưa đạt {reo} · lượt sửa {m['rounds']} · "
             f"ứng viên lọt: persona {sum(m['leak_find'].values())} · TC {len(m['tc_fail'])} · TC cũ (R) {len(m['tc_r'])}")
 
 
