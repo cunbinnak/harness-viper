@@ -28,10 +28,22 @@ def verdict(tool_input: dict, phase: str) -> str | None:
     if phase == "BUILD":
         return ("Đang ở pha BUILD: MAIN tự viết hết code và test, không giao cho agent nào "
                 "(agent chỉ xuất hiện ở /verify để kiểm). Cần tra cứu thì đọc trực tiếp bằng Read/Grep.")
-    if tool_input.get("run_in_background") is not False:
-        return ("Spawn agent phải đứng chờ kết quả: truyền `run_in_background: false`. "
-                "Công cụ Agent mặc định chạy nền, MAIN sẽ đi tiếp khi agent chưa xong.")
+    v = tool_input.get("run_in_background", None)
+    if not waits(v):
+        got = "không truyền" if v is None else f"nhận {v!r} (kiểu {type(v).__name__})"
+        return ("Spawn agent phải đứng chờ kết quả: truyền `run_in_background: false` (boolean false hoặc chuỗi \"false\"). "
+                f"Lần này {got}. Công cụ Agent mặc định chạy nền, MAIN sẽ đi tiếp khi agent chưa xong. "
+                "Gọi lại tool Agent với tham số đó — KHÔNG sửa hook này.")
     return None
+
+
+def waits(v: object) -> bool:
+    """Có đứng chờ không: boolean False, hoặc dạng chuỗi / số của nó (model đôi khi gửi boolean thành chuỗi "false")."""
+    if v is False:
+        return True
+    if isinstance(v, str):
+        return v.strip().lower() in ("false", "0", "no")
+    return isinstance(v, int) and not isinstance(v, bool) and v == 0
 
 
 def phase_of_state() -> str:
