@@ -28,13 +28,16 @@
      mô tả      Tên nói HỎNG GÌ khi đỏ, rồi tiền đề → bước → kỳ vọng (gồm đọc lại dữ liệu đã lưu). 1–2 dòng.
      cách chạy  Lệnh / thao tác tái hiện được (curl · Playwright · k6).
      kết quả    PASS · FAIL · BLOCKED · CHƯA CHẠY · CHƯA CÓ QUY ĐỊNH · ĐÃ THAY.
-                Lần chạy lại trong vòng sửa ghi kèm lượt: `PASS (lượt 2)`.
+                Lần chạy lại trong vòng sửa ghi kèm lượt: `PASS (lượt 2)`. TC từng FAIL / BLOCKED nối lịch sử ở ĐUÔI:
+                `PASS (lượt 2) ← FAIL` — chữ đầu là kết quả hiện tại (gate đọc), đuôi để đếm TC từng FAIL.
                 ĐÃ THAY = TC cũ hết hợp lệ vì AC đã đổi qua top-up — ghi TC thay thế ở cột cuối.
                 CHƯA CÓ QUY ĐỊNH = tài liệu không quy định ca này mà hệ đang cho phép một việc có thể gây hại → Authority
                 quyết có thêm quy định không. KHÔNG phải bug. Ví dụ: đăng ký cho ngày cách 6 tháng vẫn được, dù kỳ
                 chấm công tháng đó chưa mở.
      thực tế / bằng chứng
                 1 dòng điều quan sát THẬT (status · body rút gọn · màn hình) — FAIL thì đây chính là báo cáo bug.
+                PASS ≤ ~200 ký tự: mỗi điểm kiểm một giá trị quan sát + MỌI ngoại lệ / lệch kỳ vọng kèm lý do vẫn PASS.
+                Không kể môi trường / dữ liệu dựng / từng bước (ở `cách chạy`) / bằng chứng lượt cũ.
                 BLOCKED → `hạ tầng: …` hoặc `spec: …`. CHƯA CÓ QUY ĐỊNH → hành vi + phép thử nào + hệ quả.
                 Hết 3 lượt sửa, TC còn FAIL được chuyển sang wave sau → thêm `→ backlog wave N+1`. -->
 ## Phạm vi ảnh hưởng

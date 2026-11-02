@@ -33,6 +33,8 @@ Code ở `services/web/{name}/`.
 
 ## 3. Chạy máy trước — đỏ là finding luôn
 
+> **Chỉ `reviewer` chạy mục này, MỘT lần ở lượt đầu** (`bug-hunter` không chạy — hai agent chạy song song = build trùng, tranh khoá thư mục build). Lượt rà lại: KHÔNG chạy lại build/test — đọc kết quả `make check` của commit mới ở `tracking/wave-N/proof.json`; chỉ chạy lại grep của finding đang rà.
+
 ```bash
 UI=$(ls -d src/pages src/app src/components src/features 2>/dev/null)   # Vite (pages / components / features) — dùng $UI ở mọi lệnh dưới
 # script phải tồn tại — `npm run -s` thiếu script thì exit 1 KHÔNG in gì, `&&` chặn luôn lệnh sau. Thiếu = BLOCKER
@@ -184,7 +186,7 @@ Trả finding về cho phiên chính — MAIN ghi vào `STATE.md §Findings`. M�
 
 - `[nguồn]`: `[FEAT-X AC-2]` · `[Bảo mật: <nhóm>]` · `[stack-nextjs Forbidden: <cột Cấm>]` · `[DESIGN-SYSTEM §2 token]` · `[mockup <màn>]` · `[DECISIONS <ngày>]`.
 - **BLOCKER** — AC không chạy · lủng bảo mật · UI không định dạng · lệch cấu trúc · phá surface đã giao.
-  **MAJOR** — nên sửa trước bàn giao. **MINOR** — không chặn. Không chắc thì ghi MINOR kèm "cần kiểm chứng: <cách>".
+  **MAJOR** — nên sửa trước bàn giao. **MINOR** — không chặn. Không chắc thì ghi MINOR kèm "cần kiểm chứng: <cách>" — **trừ khi chạm tiền · quyền · dữ liệu người khác**: giữ MAJOR + `không chắc` → xác minh chéo (verify.md Bước 2b), KHÔNG hạ MINOR.
   Ý thích cá nhân không bao giờ là BLOCKER.
 - Re-review: mở đúng `file:dòng` MAIN báo đã sửa, xác nhận; còn lỗi → báo lại vì sao chưa hết.
 
@@ -194,7 +196,7 @@ Trả finding về cho phiên chính — MAIN ghi vào `STATE.md §Findings`. M�
    không chạy · wave trước gãy. Viết không nổi câu này thì không phải finding.
 2. **Trục sạch thì nói sạch** — ghi thẳng "trục N sạch" trong phần trả về; đừng bịa nhận xét cho có.
 3. **Mở file ra đọc** — `file:dòng` phải là dòng đã đọc thật; không suy từ tên hàm.
-4. **Không chắc → ghi MINOR kèm "cần kiểm chứng"**, cột `suggested fix` ghi **cách kiểm chứng**.
+4. **Không chắc → ghi MINOR kèm "cần kiểm chứng"** (chạm tiền · quyền · dữ liệu người khác → giữ MAJOR + `không chắc`, đi xác minh chéo — không hạ MINOR), cột `suggested fix` ghi **cách kiểm chứng**.
 
 Góp ý **bảo trì/nhất quán được** (trục B) — khi nêu **chi phí cụ thể** hoặc **trích chuẩn** (cấu trúc chuẩn · `CONVENTIONS` · `DESIGN-SYSTEM`/Glossary). **Vẫn cấm khẩu vị thuần**: thích tên khác không lý do · trừu tượng "để sau dễ mở rộng" · tối ưu chưa đo · coverage%. Style tùy-ca → **mặc định tha**, chỉ nêu khi che mất ý.
 

@@ -844,15 +844,19 @@ def gate_verify(r: Report) -> None:
     # ĐÃ THAY = TC cũ hết hợp lệ vì AC đổi qua top-up, có TC thay thế — bug-hunter rà đề kiểm TC thay có thật)
     if wave.isdigit() and int(wave) >= 2:
         _check_impact(r, wave, rows, txt)
+    ev_pass = [len(x["ev"]) for x in rows if x["res"].startswith("PASS")]
+    if ev_pass and sum(ev_pass) / len(ev_pass) > 300:
+        r.note(f"bằng chứng PASS trung bình {sum(ev_pass) // len(ev_pass)} ký tự (> 300) — PASS ghi ≤ ~200: mỗi điểm kiểm một giá trị "
+               "quan sát + mọi ngoại lệ; không kể môi trường / dữ liệu dựng / bước / lượt cũ (test-writer.md §Nguyên tắc)")
     gap = [x["tc"] for x in rows if x["res"].startswith("CHƯA CÓ QUY ĐỊNH")]
     if gap:
         r.note(f"CHƯA CÓ QUY ĐỊNH: {len(gap)} TC ({', '.join(gap[:6])}) — không chặn gate; báo Authority + ROADMAP §backlog")
     # §Findings: BLOCKER/MAJOR chỉ coi là đã xử khi agent xác nhận đã sửa, hoặc đã đẩy backlog
     open_major = [row for row in table_rows(section("STATE.md", "Findings"))
                   if len(row) >= 5 and re.search(r"BLOCKER|MAJOR", row[2].upper())
-                  and (not re.search(r"fixed.*xác nhận|backlog", row[4], re.I)
+                  and (not re.search(r"fixed.*xác nhận|backlog|bác.*xác minh", row[4], re.I)
                        or ("BLOCKER" in row[2].upper() and re.search(r"hết 3 lượt", row[4], re.I)))]   # BLOCKER không được chuyển
-    r.check(not open_major, "§Findings: hết BLOCKER/MAJOR chưa xử (Xử lý = `fixed — <agent> xác nhận` hoặc `backlog`; "
+    r.check(not open_major, "§Findings: hết BLOCKER/MAJOR chưa xử (Xử lý = `fixed — <agent> xác nhận` · `bác — <agent> xác minh` · `backlog`; "
             "hết 3 lượt chỉ MAJOR được chuyển `backlog — hết 3 lượt`, BLOCKER còn mở = KHÔNG ĐẠT)"
             + (f" — CÒN {len(open_major)}" if open_major else ""))
     ok_reason = r"nghi thiếu ac|ngoài scope|chưa có quy định" + (r"|hết 3 lượt" if capped else "")

@@ -95,6 +95,7 @@ Môi trường production : —   (nơi người dùng thật dùng; chưa có =
 
 ## Findings — review + dogfood chưa xử
 > Finding từ review agent (reviewer/bug-hunter) + dogfood persona ở VERIFY. **BLOCKER/MAJOR phải xử trước khi rời VERIFY.**
+> Xử lý BLOCKER/MAJOR: `fixed — <agent> xác nhận` · `bác — <agent> xác minh: <lý do>` (chỉ bên xác minh được bác, MAIN không tự bác; MAIN nghi sai → `nghi sai: <bằng chứng>` chờ agent) · `backlog — <lý do>`. Hai agent cùng báo → 1 dòng, Nguồn `reviewer + bug-hunter`. Finding mẫu → 1 dòng kèm mọi chỗ + lệnh grep.
 > **MINOR → để nguyên ở đây, Xử lý = `backlog`** (`/next-wave` gom vào `docs/ROADMAP.md §backlog`) — chỉ sửa trong wave khi: lệch mockup đã chốt · sửa chung một MAJOR (cùng file, vài dòng) · thực chất chạm tiền / quyền / dữ liệu / AC (→ nâng MAJOR). Ngoài scope → `docs/ROADMAP.md §backlog`. (TC FAIL nằm ở `tracking/wave-N/test-cases.md`, không lặp ở đây.)
 
 | Ngày | Nguồn | Severity | Vấn đề | Xử lý |

@@ -33,6 +33,8 @@ Code ở `services/mobile/{name}/`.
 
 ## 3. Chạy máy trước — đỏ là finding luôn
 
+> **Chỉ `reviewer` chạy mục này, MỘT lần ở lượt đầu** (`bug-hunter` không chạy — hai agent chạy song song = build trùng, tranh khoá thư mục build). Lượt rà lại: KHÔNG chạy lại build/test — đọc kết quả `make check` của commit mới ở `tracking/wave-N/proof.json`; chỉ chạy lại grep của finding đang rà.
+
 ```bash
 flutter analyze                    # 0 error
 flutter test --coverage            # coverage/lcov.info — ngưỡng mobile 60%
@@ -129,7 +131,7 @@ Trả finding về cho phiên chính — MAIN ghi vào `STATE.md §Findings`. M�
 
 - `[nguồn]`: `[FEAT-X AC-2]` · `[Bảo mật: <nhóm>]` · `[stack-flutter Forbidden: <cột Cấm>]` · `[ux <màn>]` · `[DECISIONS <ngày>]`.
 - **BLOCKER** — AC không chạy · lủng bảo mật · ghi trùng khi offline · phá surface đã giao.
-  **MAJOR** — nên sửa trước bàn giao. **MINOR** — không chặn. Không chắc thì ghi MINOR kèm "cần kiểm chứng: <cách>".
+  **MAJOR** — nên sửa trước bàn giao. **MINOR** — không chặn. Không chắc thì ghi MINOR kèm "cần kiểm chứng: <cách>" — **trừ khi chạm tiền · quyền · dữ liệu người khác**: giữ MAJOR + `không chắc` → xác minh chéo (verify.md Bước 2b), KHÔNG hạ MINOR.
   Ý thích cá nhân không bao giờ là BLOCKER.
 - Re-review: mở đúng `file:dòng` MAIN báo đã sửa, xác nhận; còn lỗi → báo lại vì sao chưa hết.
 
@@ -139,7 +141,7 @@ Trả finding về cho phiên chính — MAIN ghi vào `STATE.md §Findings`. M�
    không chạy · wave trước gãy. Viết không nổi câu này thì không phải finding.
 2. **Trục sạch thì nói sạch** — ghi thẳng "trục N sạch" trong phần trả về; đừng bịa nhận xét cho có.
 3. **Mở file ra đọc** — `file:dòng` phải là dòng đã đọc thật; không suy từ tên hàm.
-4. **Không chắc → ghi MINOR kèm "cần kiểm chứng"**, cột `suggested fix` ghi **cách kiểm chứng**.
+4. **Không chắc → ghi MINOR kèm "cần kiểm chứng"** (chạm tiền · quyền · dữ liệu người khác → giữ MAJOR + `không chắc`, đi xác minh chéo — không hạ MINOR), cột `suggested fix` ghi **cách kiểm chứng**.
 
 Góp ý **bảo trì/nhất quán được** (trục B) — khi nêu **chi phí cụ thể** hoặc **trích chuẩn** (cấu trúc chuẩn · `CONVENTIONS` · `DESIGN-SYSTEM`/Glossary). **Vẫn cấm khẩu vị thuần**: thích tên khác không lý do · trừu tượng "để sau dễ mở rộng" · tối ưu chưa đo · coverage%. Style tùy-ca → **mặc định tha**, chỉ nêu khi che mất ý.
 
