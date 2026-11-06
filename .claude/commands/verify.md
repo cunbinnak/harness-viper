@@ -1,5 +1,5 @@
 ---
-description: VERIFY — code review (2 vai) → xác minh chéo → MAIN sửa lỗi review → test case (test-writer viết đề → bug-hunter rà đề → test-writer sửa đề + chạy trên bản đã sửa) → dogfood 6 persona → MAIN sửa → agent xác nhận (hết lượt 1) → tối đa 3 lượt, còn lại sang wave sau → kết luận QC
+description: VERIFY — code review (2 vai + /code-review) → xác minh chéo → MAIN sửa lỗi review → test case (test-writer viết đề → bug-hunter rà đề → test-writer sửa đề + chạy trên bản đã sửa) → dogfood 6 persona → MAIN sửa → agent xác nhận (hết lượt 1) → tối đa 3 lượt, còn lại sang wave sau → kết luận QC
 ---
 # /verify [<wave>] — Phase VERIFY
 
@@ -18,7 +18,7 @@ description: VERIFY — code review (2 vai) → xác minh chéo → MAIN sửa l
 - File nào vừa Read còn **tươi trong context** (chưa qua compact) → **KHÔNG Read lại** — chỉ nạp phần thiếu/đã cũ (nạp đúp = phí context, không thêm thông tin)
 - Hệ chạy thật (từ BUILD), theo `kind`: backend/bff/web → `docker ps` + health 200 (web = nginx container) · mobile → emulator · desktop → app đã đóng gói đang mở với `--remote-debugging-port=9222` (skill `browse` §7). Chưa chạy → đưa lên trước.
 
-## Bước 2 — Code review (2 vai góc-nhìn-độc-lập, checklist đúng `kind` — KHÔNG sửa)
+## Bước 2 — Code review (2 vai góc-nhìn-độc-lập + `/code-review`, checklist đúng `kind` — KHÔNG sửa)
 Spawn 2 agent **cùng 1 message (song song), foreground**, **chỉ đọc code, trả finding** — hai vai soi hai câu hỏi KHÁC nhau:
 > **Cả 2 agent nạp thêm skill `review-<kind>`** (review-backend/web/bff/mobile/desktop — checklist review theo `kind` của target đang review) BÊN CẠNH `stack-<x> §review` + **`knowledge-base/<target>.md`** (§Invariants + §Review-notes: chỗ target này từng lọt / từng bị bác — checklist chung không biết).
 > **Lớp máy chạy MỘT lần**: chỉ `reviewer` chạy `review-<kind> §3` (build · test · coverage · SCA · grep); `bug-hunter` không chạy — hai agent cùng chạy song song = build trùng, tranh khoá thư mục build.
@@ -34,8 +34,10 @@ Spawn 2 agent **cùng 1 message (song song), foreground**, **chỉ đọc code, 
 3. Phân quyền: **mọi truy vấn lấy bản ghi theo id có kèm điều kiện chủ sở hữu không?** (lỗ hay gặp + nặng nhất)
 4. Việc dở (TODO/FIXME) chặn AC · lỗi bị nuốt (`catch{}` rỗng) · secret hardcode
 
+**`/code-review` — góc thứ ba: soi DIFF, không bám spec** (skill `code-review` có sẵn của Claude Code — MAIN gọi ngay sau khi spawn 2 agent, cùng phạm vi soi): `/code-review high <mốc>..HEAD --max-findings all`, ghi rõ chỉ soi `services/<target>`. Nó không đọc FEAT/KG nên **chỉ giữ finding đúng/sai** (một luật hai hiện thực lệch nhau · nhánh thiếu một vế · lần gọi sau đè lần trước · giá trị trả về bị bỏ · lỗi nuốt); hiệu năng / code thừa / test giòn → bỏ (backlog MINOR nếu nêu được chi phí). Finding giữ lại: Nguồn `code-review`, trục A, **luôn qua 2b** (nó không có chế độ XÁC MINH — chỉ báo, không kiểm agent khác; không hiểu spec nên finding trái AC sẽ bị bác ở đó).
+
 **Cả hai** → `STATE.md §Findings`, format `[BLOCKER/MAJOR/MINOR] (+trục A|B nếu reviewer) + file:dòng + "hỏng/tốn thế nào" + đề xuất 1 câu`. **1 dòng = 1 vấn đề** — agent trả finding gộp nhiều VẤN ĐỀ khác nhau → MAIN **TÁCH** thành nhiều dòng khi ghi (dòng gộp = fix 1 vế rồi tick cả dòng, vế còn lại chết chìm). **Finding MẪU** (một mẫu lỗi ở nhiều chỗ, kèm mọi `file:dòng` + lệnh grep) là MỘT vấn đề → giữ 1 dòng, ghi đủ chỗ + lệnh grep; xác nhận đã sửa = chạy lại đúng lệnh grep đó ra 0 chỗ sai.
-- **Hai agent cùng báo một lỗi** (cùng chỗ, cùng hậu quả) → **1 dòng**, Nguồn `reviewer + bug-hunter` — hai góc nhìn độc lập cùng thấy = coi là thật, **bỏ qua xác minh chéo 2b**.
+- **Hai nguồn cùng báo một lỗi** (cùng chỗ, cùng hậu quả) → **1 dòng**, Nguồn `reviewer + bug-hunter` (hoặc `+ code-review`) — hai góc nhìn độc lập cùng thấy = coi là thật, **bỏ qua xác minh chéo 2b**.
 - **Trục A · bug-hunter**: chỉ nêu **hậu quả THẬT** (mất/lộ dữ liệu · sai kết quả · chặn AC).
 - **Trục B**: nêu **chi phí bảo trì CỤ THỂ** — **vẫn cấm** khẩu vị thuần (tên đẹp không lý do · abstraction "để sau" · perf chưa đo · coverage%) + style tùy-ca **tha**.
 - **"Trục nào ổn → nói ổn, đừng bịa finding."** Lệnh `grep` cụ thể ở `.claude/agents/reviewer.md` · `bug-hunter.md`.
@@ -43,7 +45,7 @@ Spawn 2 agent **cùng 1 message (song song), foreground**, **chỉ đọc code, 
 Học được điều mới về target → append `knowledge-base/{name}.md`.
 
 ### 2b — Xác minh chéo (BLOCKER/MAJOR **trục A** một bên báo — trước khi MAIN sửa)
-Sửa theo một finding sai tốn đủ một chu trình (sửa → rebuild → rà lại) và có thể đẻ lỗi mới. Spawn **cùng 1 message, song song, foreground**: `bug-hunter` **chế độ XÁC MINH** các BLOCKER/MAJOR chỉ `reviewer` báo · `reviewer` **chế độ XÁC MINH** các BLOCKER/MAJOR chỉ `bug-hunter` báo (dòng hai agent cùng báo: bỏ qua). Mỗi agent chỉ mở đúng `file:dòng` được giao, không tìm finding mới. Kết luận từng mã:
+Sửa theo một finding sai tốn đủ một chu trình (sửa → rebuild → rà lại) và có thể đẻ lỗi mới. Spawn **cùng 1 message, song song, foreground**: `bug-hunter` **chế độ XÁC MINH** các BLOCKER/MAJOR chỉ `reviewer` báo · `reviewer` **chế độ XÁC MINH** các BLOCKER/MAJOR chỉ `bug-hunter` báo · `bug-hunter` **chế độ XÁC MINH** các finding `code-review` giữ lại ở Bước 2 (dòng hai nguồn cùng báo: bỏ qua). Mỗi agent chỉ mở đúng `file:dòng` được giao, không tìm finding mới. Kết luận từng mã:
 - `thật` / `không chắc` → giữ, sửa ở 2c (**nghi thì giữ** — bỏ sót một bug đắt hơn sửa thừa một chỗ).
 - `không thật` (kèm bằng chứng `file:dòng`) → Xử lý = `bác — <agent xác minh> xác minh: <lý do>`, không sửa. **MAIN KHÔNG tự bác** (người sửa không tự gạt finding về bài mình).
 - MINOR không xác minh (đằng nào cũng vào backlog) — trừ MINOR ghi `không chắc` mà chạm tiền · quyền · dữ liệu: nâng MAJOR, xác minh như trên.

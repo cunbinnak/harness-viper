@@ -32,7 +32,7 @@ DOCUMENT → BUILD → VERIFY → [SHIP?] → NEXT-WAVE        (SHIP opt-in theo
 |---|---|
 | `/document` | interview\|intake → PRD/PERSONAS/CAPABILITIES/FEAT/arch/UX → chia wave → **khoá scope** (1 lần cho dự án) |
 | `/build [<wave>]` | **MAIN code** 1 wave: đọc KG/context → challenge → scaffold → walking skeleton → luồng nghiệp vụ → chạy thật |
-| `/verify` | review 2 vai (nạp KG) → xác minh chéo → **MAIN sửa lỗi review** → **test case: `test-writer` viết đề → `bug-hunter` rà đề → `test-writer` sửa đề + chạy** → **dogfood 6 persona** → MAIN sửa → agent xác nhận (hết lượt 1) → tối đa 3 lượt: agent rà lại đúng phần bị lỗi, còn lại sang wave sau → kết luận QC |
+| `/verify` | review 2 vai + `/code-review` (nạp KG) → xác minh chéo → **MAIN sửa lỗi review** → **test case: `test-writer` viết đề → `bug-hunter` rà đề → `test-writer` sửa đề + chạy** → **dogfood 6 persona** → MAIN sửa → agent xác nhận (hết lượt 1) → tối đa 3 lượt: agent rà lại đúng phần bị lỗi, còn lại sang wave sau → kết luận QC |
 | `/ship` | *(chỉ khi wave khai SHIP)* prod-ready → deploy → smoke → thử rollback |
 | `/next-wave` | đóng wave (snapshot, **KHÔNG reset**) → **RÀ LẠI** + mở wave kế (loop engineering) |
 | `/status` | *(mọi lúc)* đang ở đâu · gate thiếu gì · chốt kế |
