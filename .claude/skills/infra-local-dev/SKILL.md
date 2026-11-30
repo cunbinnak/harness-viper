@@ -23,6 +23,7 @@ services:
     build: ../../services/boundaries/order-management   # target có Dockerfile (ref-backend-config)
     ports: ["8080:8080"]
     environment:                          # host = service name (network internal)
+      SPRING_PROFILES_ACTIVE: local       # base application.yml không có default (SECURITY §4)
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/app_dev
       REDIS_URL: redis://redis:6379
       KAFKA_SERVER_HOST: kafka:9092

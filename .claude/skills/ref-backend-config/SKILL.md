@@ -28,7 +28,7 @@ spring:
   application:
     name: ${SPRING_APPLICATION_NAME:<name>-service}
   profiles:
-    active: ${SPRING_PROFILES_ACTIVE:local}
+    active: ${SPRING_PROFILES_ACTIVE}
 
 server:
   port: ${SERVER_PORT:<port>}
@@ -87,7 +87,7 @@ Mỗi profile file override env-specific values: DB URL, secrets ref, log level,
 > **Bắt buộc:** target backend phải có **base `application.yml` + ≥1 file `application-<dev|sit|prod>.{yml,properties}`**. Scaffold chỉ base (thiếu profile) là thiếu — bổ sung trước khi qua `/verify`.
 
 Default profile resolution:
-- Local developer: fallback to `local` (base `application.yml` đủ cho local dev)
+- Local developer: KHÔNG fallback — đặt `SPRING_PROFILES_ACTIVE=local` qua compose/.env (SECURITY §4)
 - CI/dev: env var `SPRING_PROFILES_ACTIVE=dev`
 - SIT: env var `SPRING_PROFILES_ACTIVE=sit`
 - Production: env var `SPRING_PROFILES_ACTIVE=prod`

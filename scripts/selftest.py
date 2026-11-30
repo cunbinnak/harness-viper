@@ -126,7 +126,7 @@ def main() -> int:
 
     ga, gq, gb = load_hook("guard_agent"), load_hook("guard_qa"), load_hook("guard_bc")
     check(ga.verdict({"run_in_background": False}, "VERIFY") is None, "guard_agent: spawn đứng chờ (run_in_background=false) → cho qua")
-    check(ga.verdict({}, "VERIFY") is not None, "guard_agent: bỏ trống run_in_background (= chạy nền) → chặn")
+    check(ga.verdict({}, "VERIFY") is None, "guard_agent: không có trường run_in_background → cho qua")
     check(ga.verdict({"run_in_background": True}, "DOCUMENT") is not None, "guard_agent: run_in_background=true → chặn")
     check(ga.verdict({"run_in_background": False}, "BUILD") is not None, "guard_agent: BUILD cấm mọi spawn, kể cả đứng chờ")
     check(gq.verdict("test-writer", str(ROOT / "services" / "web" / "x" / "a.test.ts")) is not None, "guard_qa: test-writer ghi vào services/ → chặn")

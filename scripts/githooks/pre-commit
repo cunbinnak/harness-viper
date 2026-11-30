@@ -1,0 +1,3 @@
+#!/bin/sh
+# Chặn commit khi selftest đỏ. Bật cho repo khung: git config core.hooksPath scripts/githooks
+python scripts/selftest.py >/dev/null || { python scripts/selftest.py | grep '✗'; echo "selftest đỏ — sửa rồi commit lại"; exit 1; }
