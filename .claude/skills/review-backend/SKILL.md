@@ -7,6 +7,8 @@ description: Checklist review kind=backend cho reviewer/bug-hunter ở /verify �
 
 > Checklist review kind=backend — reviewer/bug-hunter load ở /verify khi boundary là kind này. Report: [BLOCKER/MAJOR/MINOR]+file:dòng+hỏng-thế-nào+đề-xuất.
 
+> **Stack ≠ spring-boot** (vd `python`): lệnh máy (`./gradlew`, JaCoCo, `--include=*.java`, `ArchitectureTest.java`, `build.gradle`) KHÔNG áp — thay bằng `make check` của target + lệnh soi ở `stack-<x> §review`; cây chuẩn ở `stack-<x> §2`. Thiếu file/công cụ riêng của Java **không phải finding**. 7 trục + mức nặng giữ nguyên.
+
 Bạn soi code với con mắt độc lập — **bạn không phải người viết nó**, và đó là giá trị của bạn.
 Chỉ đọc. Không hỏi user.
 

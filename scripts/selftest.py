@@ -81,6 +81,17 @@ def main() -> int:
                               "APP_CLOCK_FIXED=", "A=1"], "app", "app_iso_t1")
     check(env == ["DB_URL=jdbc:postgresql://db:5432/app_iso_t1", "KC=jdbc:postgresql://db:5432/keycloak", "A=1"],
           "qa_iso.swap_db_env: chỉ đổi DB của backend, bỏ APP_CLOCK_FIXED cũ")
+    check(qa_iso.swap_db_env(["DATABASE_URL=postgresql+psycopg://u:p@db:5432/app?sslmode=disable"], "app", "app_iso_t1")
+          == ["DATABASE_URL=postgresql+psycopg://u:p@db:5432/app_iso_t1?sslmode=disable"],
+          "qa_iso.swap_db_env: nhận URL Postgres kiểu Python (postgresql+driver)")
+    with tempfile.TemporaryDirectory() as td:
+        t = Path(td)
+        (t / "tests").mkdir(); (t / "src").mkdir(); (t / "pyproject.toml").write_text("")
+        (t / "src" / "db.py").write_text("URL = 'postgresql+psycopg://db/app'")
+        pg_target = gate._uses_sqlite_in_src(t / "tests")
+        (t / "src" / "db.py").write_text("URL = 'sqlite:///data.db'")
+        check(not pg_target and gate._uses_sqlite_in_src(t / "tests"),
+              "gate: SQLite trong test chỉ là DB nhúng khi code chính không dùng SQLite")
     check(qa_iso.faketime_value(_dt.datetime.fromisoformat("2027-01-01T00:00:50+07:00"),
                                 _dt.datetime(2026, 12, 31, 16, 0, 0, tzinfo=_dt.timezone.utc)) == "+3650",
           "qa_iso.faketime_value: độ lệch giây đúng múi giờ")
@@ -196,7 +207,7 @@ def main() -> int:
     check(not bad, f"frontmatter agent/command/skill parse được YAML ({len(fm_files)} file)"
           + (f" — HỎNG: {', '.join(bad)} (bọc description trong \"…\")" if bad else ""))
 
-    stacks = {"stack-spring-boot", "stack-nextjs", "stack-bff", "stack-flutter", "stack-electron"}
+    stacks = {"stack-spring-boot", "stack-python", "stack-nextjs", "stack-bff", "stack-flutter", "stack-electron"}
     have_sk = {p.name for p in (ROOT / ".claude/skills").glob("*") if p.is_dir()}
     check(stacks <= have_sk, f"{len(stacks)} stack skill đủ ({len(stacks & have_sk)}/{len(stacks)})")
     check(len(have_sk) >= 20, f"skill library ({len(have_sk)} skill — ref/review/method chắt lọc)")

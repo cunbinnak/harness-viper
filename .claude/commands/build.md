@@ -24,7 +24,7 @@ description: "BUILD — MAIN tự code 1 wave: đọc KG/context → challenge �
 - **`knowledge-base/{name}.md`** nếu có → đọc hết §Invariants/§Gotchas/§Failure-modes/§Key-decisions
 - có UI → `docs/DESIGN-SYSTEM.md` + `docs/ux/mockups/<target>/` các màn in-scope (mockup dựng theo wave — phải có TRƯỚC khi code UI; thiếu → quay `/document` top-up)
 - `docs/TECHSTACK.md`
-- → **Nạp skill bằng tool `Skill` trước khi scaffold** (nhắc tên trong đầu không tính): `Skill("ponytail")` · `Skill("stack-<tên>")` theo `stack` ở frontmatter arch (không có skill cho stack đó → bỏ, theo TECHSTACK) · `Skill("ref-<kind>-test")` — backend `ref-backend-test` · web `ref-frontend-test` · bff `ref-bff-test` · desktop `ref-desktop-test`
+- → **Nạp skill bằng tool `Skill` trước khi scaffold** (nhắc tên trong đầu không tính): `Skill("ponytail")` · `Skill("stack-<tên>")` theo `stack` ở frontmatter arch (không có skill cho stack đó → bỏ, theo TECHSTACK) · `Skill("ref-<kind>-test")` — backend `ref-backend-test` (spring-boot) / `ref-python-test` (python) · web `ref-frontend-test` · bff `ref-bff-test` · desktop `ref-desktop-test`
 - `docs/CONVENTIONS.md` (nhỏ — error envelope · API design · đặt tên; mọi target theo) + `docs/SECURITY.md`
 - `docs/PERSONAS.md §ma trận vai×hành động` (để code phân quyền)
 
@@ -46,9 +46,9 @@ trả lời lại. **KHÔNG được code** khi chưa PASS. **PASS** → ghi `ST
 1. **`docs/TECHSTACK.md`** — stack + **VERSION đã chốt**: dùng ĐÚNG framework/lib/version đó. **KHÔNG** tự nâng/hạ version · **KHÔNG** thêm dependency ngoài danh sách · **KHÔNG** đổi build tool. Cần lib mới thật sự bất khả thiếu → `DECISIONS.md` 1 dòng lý do trước, rồi mới thêm.
 2. **`docs/adr/*`** — mọi quyết định kiến trúc đã chốt (ui-kit · Layered vs Hexagonal · auth · caching...). **ADR THẮNG default của skill**: skill mặc định Layered mà ADR khai Hexagonal → theo ADR.
 3. **Skill pattern (gọi TÊN cụ thể, không mơ hồ "skill"):**
-   · **`stack-<tên>`** (`stack-spring-boot`/`stack-nextjs`/`stack-flutter`/`stack-bff`/`stack-electron`) — idiom CODE + `§review`
+   · **`stack-<tên>`** (`stack-spring-boot`/`stack-python`/`stack-nextjs`/`stack-flutter`/`stack-bff`/`stack-electron`) — idiom CODE + `§review`
    · **`ref-<kind>-pattern`** — CẤU TRÚC: `ref-backend-pattern` (Layered mặc định · JPA `@Entity` ở package `entities/` tên `{Resource}Entity` · layer trách nhiệm · interface/impl · response & error shape · forbidden patterns) · `ref-frontend-pattern` (layout thư mục + tổ chức component)
-   · **`ref-backend-{config,kafka,redis,logging,restclient}`** (backend) · **`ref-frontend-config`** (web — **Dockerfile FE multi-stage → nginx** + block compose service) — nạp khi target dùng đúng mảnh đó
+   · **`ref-backend-{config,kafka,redis,logging,restclient}`** (backend **spring-boot** — `ref-backend-*` viết cho Java; stack python: cây + idiom ở `stack-python §2–3`) · **`ref-frontend-config`** (web — **Dockerfile FE multi-stage → nginx** + block compose service) — nạp khi target dùng đúng mảnh đó
    → TÔN TRỌNG cấu trúc thư mục · layer · error shape · forbidden patterns của chúng. **KHÔNG tự chế cấu trúc riêng.**
 4. **`docs/CONVENTIONS.md`** (đặt tên · error envelope · API design — mọi target theo) + **`docs/SECURITY.md`** (baseline).
 
@@ -86,7 +86,7 @@ Backend (cấp API theo `arch §3`) phải có **endpoint THẬT chạy được
 - Mơ hồ → `DECISIONS.md` 1 dòng · ngoài AC → `ROADMAP §backlog` · commit nhỏ, message tiếng Việt
 - **Gặp gotcha / vá bug lúc code** (env nông · config · quirk contract · schema drift...) → **append NGAY** `knowledge-base/{name}.md` §Gotchas/§Failure-modes. Đây là **nguồn KG nhiều nhất** (lúc code mới va) — không ghi = mất, wave/rebuild sau lặp lại.
 
-**Viết unit/integration test CÙNG LÚC code** (chạy `make test` — lưới an toàn của MAIN; code smell/checkstyle sạch). **Mỗi AC in-scope phải có ≥1 test TÍCH HỢP** — chạy cả ứng dụng trên **DB thật** (Testcontainers / DB compose, không H2, không mock repository), đặt trong `integration/`, tên hoặc chú thích nhắc đúng mã `FEAT-x AC-n` — gate BUILD grep theo mã này; unit test có mock **không tính thay** (wave 4 dự án thật: 305 unit test xanh mà 57% TC mới FAIL ngay lượt đầu VERIFY — lỗi mức luồng, unit test không thấy). **Mỗi luồng nghiệp vụ của wave có 1 test tích hợp đi trọn đầu→cuối** (tên `<Luồng>FlowIT` / `<luồng>.flow.integration.test.ts`): đây là smoke bằng code, chạy trong `make check` ở mọi wave sau — nạp **`ref-<kind>-test`** (`ref-backend-test` · `ref-frontend-test` · `ref-bff-test` · `ref-desktop-test`; mobile dùng `flutter_test` theo `stack-flutter`): tầng test · đặt tên · mẫu · đồng hồ tiêm được (để QC test hạn chót trên hệ thật) · mock khớp contract.
+**Viết unit/integration test CÙNG LÚC code** (chạy `make test` — lưới an toàn của MAIN; code smell/checkstyle sạch). **Mỗi AC in-scope phải có ≥1 test TÍCH HỢP** — chạy cả ứng dụng trên **DB thật** (Testcontainers / DB compose, không H2, không mock repository), đặt trong `integration/`, tên hoặc chú thích nhắc đúng mã `FEAT-x AC-n` — gate BUILD grep theo mã này; unit test có mock **không tính thay** (wave 4 dự án thật: 305 unit test xanh mà 57% TC mới FAIL ngay lượt đầu VERIFY — lỗi mức luồng, unit test không thấy). **Mỗi luồng nghiệp vụ của wave có 1 test tích hợp đi trọn đầu→cuối** (tên `<Luồng>FlowIT` / `<luồng>.flow.integration.test.ts`): đây là smoke bằng code, chạy trong `make check` ở mọi wave sau — nạp **`ref-<kind>-test`** (`ref-backend-test` · `ref-python-test` · `ref-frontend-test` · `ref-bff-test` · `ref-desktop-test`; mobile dùng `flutter_test` theo `stack-flutter`): tầng test · đặt tên · mẫu · đồng hồ tiêm được (để QC test hạn chót trên hệ thật) · mock khớp contract.
 **KHÔNG** làm ở phase này: tối ưu hiệu năng · UI đẹp quá mức đủ dùng · **black-box test-case + dogfood (để VERIFY — `test-writer` chủ trì)** · tính năng "tiện tay".
 
 ## Bước 6 — Chạy thật (theo `kind` — VERIFY sẽ đánh trên đây)

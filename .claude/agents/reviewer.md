@@ -20,7 +20,7 @@ Bạn review với con mắt **SENIOR ĐỘC LẬP** — không phải người 
 `docs/DECISIONS.md` + `docs/adr/*` (pattern + build tool + lib đã chốt) ·
 `.claude/skills/stack-<stack>/SKILL.md` **§3 Convention + §review** (convention bắt buộc + forbidden patterns — soi từng dòng; `review-<kind>` dẫn cả hai mục) ·
 `.claude/skills/review-<kind>/SKILL.md` (checklist theo `kind`; có mục kiến trúc với bước soi cây "x.0" và mục test — số trục khác nhau theo kind) ·
-`.claude/skills/ref-<kind>-pattern/SKILL.md` (**cây chuẩn**, chỉ có cho backend và web; với bff / mobile / desktop, cây chuẩn nằm ở `stack-<x>` §2) — dùng cho bước soi cây ·
+`.claude/skills/ref-<kind>-pattern/SKILL.md` (**cây chuẩn**, chỉ có cho backend spring-boot và web; với backend python / bff / mobile / desktop, cây chuẩn nằm ở `stack-<x>` §2) — dùng cho bước soi cây ·
 `knowledge-base/<target>.md` (nếu có) — **§Invariants** + **§Review-notes › Soi kỹ** = chỗ BẮT BUỘC soi (mẫu lỗi từng lọt / từng lặp ở target này — checklist chung không biết) · **§Review-notes › Đừng báo** = mẫu đã bị bác, đừng báo lại trừ khi có bằng chứng mới · §Failure-modes / §Gotchas đọc lướt.
 
 ## Phạm vi

@@ -580,7 +580,8 @@ class Report:
 
 # ------------------------------------------------------------------ gates ----
 
-_SKIP_DIRS = {"node_modules", "build", "target", "dist", ".git", ".gradle", "coverage", ".next", ".dart_tool"}
+_SKIP_DIRS = {"node_modules", "build", "target", "dist", ".git", ".gradle", "coverage", ".next", ".dart_tool",
+              ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox"}
 _IT_FILE = re.compile(r"(IT|IntegrationTest)\.(java|kt)$|\.(integration|e2e)\.(test|spec)\.[jt]sx?$|_integration_test\.dart$|_test\.dart$")
 
 
@@ -617,18 +618,28 @@ def integration_ac_gaps(wave: str) -> tuple[list[str], int]:
     return gaps, len(files)
 
 
+def _uses_sqlite_in_src(test_dir: Path) -> bool:
+    """Target Python (thư mục có pyproject.toml chứa test_dir) mà code chính dùng SQLite = SQLite là DB thật, không phải DB nhúng."""
+    root = next((p for p in [test_dir, *test_dir.parents] if (p / "pyproject.toml").is_file()), None)
+    src = root / "src" if root else None
+    return bool(src and src.is_dir() and any(
+        "sqlite" in f.read_text(encoding="utf-8", errors="ignore") for f in src.rglob("*.py")
+        if not set(f.parts) & _SKIP_DIRS))
+
+
 def h2_in_tests() -> list[str]:
-    """File test/cấu hình test dùng H2 thay Postgres thật (ref-backend-test §8 cấm)."""
+    """File test/cấu hình test dùng DB nhúng thay DB thật: H2 (ref-backend-test §8) · SQLite khi code chính không dùng SQLite (ref-python-test §4)."""
     hits = []
     base = ROOT / "services"
     for d, dirs, files in os.walk(base) if base.is_dir() else []:
         dirs[:] = [x for x in dirs if x not in _SKIP_DIRS]
-        if "test" not in Path(d).parts:
+        if not {"test", "tests"} & set(Path(d).parts):
             continue
         for f in files:
-            if re.search(r"\.(java|kt|yml|yaml|properties|gradle|kts|xml)$", f):
+            if re.search(r"\.(java|kt|yml|yaml|properties|gradle|kts|xml|py|toml|ini|cfg)$", f):
                 t = (Path(d) / f).read_text(encoding="utf-8", errors="ignore")
-                if re.search(r"jdbc:h2:|H2Dialect|com\.h2database", t):
+                if (re.search(r"jdbc:h2:|H2Dialect|com\.h2database", t)
+                        or re.search(r"sqlite(\+\w+)?://", t) and not _uses_sqlite_in_src(Path(d))):
                     hits.append(str((Path(d) / f).relative_to(ROOT)).replace("\\", "/"))
     return hits
 
@@ -738,8 +749,8 @@ def gate_build(r: Report) -> None:
             + (f" — CHƯA: {', '.join(gaps[:8])}" + (f" (+{len(gaps) - 8})" if len(gaps) > 8 else "") if gaps else "")
             + ("" if acs else " — không đọc được AC in-scope"))
     h2 = h2_in_tests()
-    r.check(not h2, "test không dùng H2 (Postgres thật qua Testcontainers / compose — ref-backend-test §8)"
-            + (f" — H2 ở: {', '.join(h2[:4])}" if h2 else ""))
+    r.check(not h2, "test không dùng DB nhúng thay DB thật (H2 / SQLite khi production không phải SQLite — ref-<kind>-test)"
+            + (f" — ở: {', '.join(h2[:4])}" if h2 else ""))
     _state_checkboxes(r, "BUILD")
 
 

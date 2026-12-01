@@ -32,7 +32,7 @@ import urllib.request
 
 LABEL = "qa_iso"
 FT_LIB = "/opt/faketime/libfaketimeMT.so.1"
-JDBC = re.compile(r"(jdbc:postgresql://[^/\s]+/)([A-Za-z0-9_]+)")
+JDBC = re.compile(r"((?:jdbc:)?postgres(?:ql)?(?:\+\w+)?://[^/\s]+/)([A-Za-z0-9_]+)")   # jdbc:postgresql · postgresql+psycopg · postgres
 
 
 class Infra(Exception):
@@ -59,7 +59,7 @@ def docker(*args: str, timeout: int = 120, inp: str | None = None, check: bool =
 
 # ---------- hàm thuần (selftest kiểm) ----------
 def swap_db_env(env: list[str], db: str, new_db: str) -> list[str]:
-    """Đổi tên DB trong mọi URL jdbc:postgresql trỏ tới `db` → `new_db`; bỏ APP_CLOCK_FIXED cũ."""
+    """Đổi tên DB trong mọi URL Postgres (jdbc / SQLAlchemy) trỏ tới `db` → `new_db`; bỏ APP_CLOCK_FIXED cũ."""
     out = []
     for kv in env:
         k, _, v = kv.partition("=")
@@ -112,7 +112,7 @@ def db_info(api: dict, db_service: str) -> dict:
     env = dict(kv.split("=", 1) for kv in dbc["Config"]["Env"] if "=" in kv)
     names = {m.group(2) for kv in api["Config"]["Env"] for m in JDBC.finditer(kv)}
     if len(names) != 1:
-        die(f"không xác định được DB của backend từ biến jdbc:postgresql (thấy: {sorted(names) or 'không có'})")
+        die(f"không xác định được DB của backend từ biến URL Postgres (jdbc:postgresql / postgresql+driver) (thấy: {sorted(names) or 'không có'})")
     return {"container": dbc["Name"].lstrip("/"), "user": env.get("POSTGRES_USER", "postgres"), "db": names.pop(),
             "project": project}
 

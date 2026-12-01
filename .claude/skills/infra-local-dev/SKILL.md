@@ -30,7 +30,7 @@ services:
       APP_CLOCK_FIXED: ${APP_CLOCK_FIXED:-}   # chỉ profile local: QC đặt giờ giả để test hạn chót (ref-backend-test §3); thiếu dòng này thì container không nhận biến · bản sao QA (scripts/qa_iso.py) chép nguyên environment của service này, chỉ đổi DB + đồng hồ → DB phải đi qua biến jdbc:postgresql://db:5432/<db>
     depends_on:
       postgres: { condition: service_healthy }
-    healthcheck: { test: ["CMD","curl","-f","http://localhost:8080/health/ready"], interval: 10s, retries: 12 }
+    healthcheck: { test: ["CMD","curl","-f","http://localhost:8080/health/ready"], interval: 10s, retries: 12 }   # image không có curl (python:slim) → lệnh python ở stack-python §2
   # --- infra (chỉ cái boundary trong wave dùng) ---
   postgres:
     image: postgres:16-alpine
