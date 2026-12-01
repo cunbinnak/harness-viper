@@ -23,7 +23,8 @@ description: "BUILD — MAIN tự code 1 wave: đọc KG/context → challenge �
 - **`docs/adr/*` liên quan target** — quyết định kiến trúc đã chốt (ui-kit nào · Layered vs Hexagonal · auth · caching...). Scaffold Bước 3 **phải theo ADR** — ADR thắng default của skill.
 - **`knowledge-base/{name}.md`** nếu có → đọc hết §Invariants/§Gotchas/§Failure-modes/§Key-decisions
 - có UI → `docs/DESIGN-SYSTEM.md` + `docs/ux/mockups/<target>/` các màn in-scope (mockup dựng theo wave — phải có TRƯỚC khi code UI; thiếu → quay `/document` top-up)
-- `docs/TECHSTACK.md` + skill `stack-<tên>` + skill `ponytail` (code ít mà đủ)
+- `docs/TECHSTACK.md`
+- → **Nạp skill bằng tool `Skill` trước khi scaffold** (nhắc tên trong đầu không tính): `Skill("ponytail")` · `Skill("stack-<tên>")` theo `stack` ở frontmatter arch (không có skill cho stack đó → bỏ, theo TECHSTACK) · `Skill("ref-<kind>-test")` — backend `ref-backend-test` · web `ref-frontend-test` · bff `ref-bff-test` · desktop `ref-desktop-test`
 - `docs/CONVENTIONS.md` (nhỏ — error envelope · API design · đặt tên; mọi target theo) + `docs/SECURITY.md`
 - `docs/PERSONAS.md §ma trận vai×hành động` (để code phân quyền)
 
