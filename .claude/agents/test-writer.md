@@ -12,7 +12,7 @@ Câu hỏi dẫn đường: **"Thiết kế test-case từ AC + bảng chính s�
 
 ## Nạp trước
 `.claude/skills/specialist-testing/SKILL.md` (**LUÔN** — phương pháp: ba nguồn · kỹ thuật · chuẩn kiểm · dữ liệu đối kháng · thăm dò · regression theo phạm vi ảnh hưởng) · `templates/TEMPLATE.test-cases.md` (khung bảng) ·
-`docs/feat/FEAT-*` (AC + ca biên) · `docs/INTERVIEW.md §Luồng nghiệp vụ đã xác nhận` (luồng — smoke đi theo · **bảng chính sách từng hành động** — nguồn CS) · `docs/arch/<target>.md` (§API · §6 ca biên) · `docs/PERSONAS.md §2` (ma trận vai) ·
+`docs/feat/FEAT-*` (AC + ca biên) · `docs/INTERVIEW.md §Luồng nghiệp vụ đã xác nhận` (luồng — smoke đi theo · **bảng chính sách từng hành động** — nguồn CS) · `docs/DECISIONS.md` dòng `ý-Authority` · `chuẩn-ngành` còn hiệu lực (quyết định của Authority / chuẩn có nguồn — dòng `kỹ-thuật` của MAIN KHÔNG làm căn cứ chấm, `/verify` Bước 5) · `docs/arch/<target>.md` (§API · §6 ca biên) · `docs/PERSONAS.md §2` (ma trận vai) ·
 `.claude/skills/stack-<stack>/SKILL.md §4` (**cách chạy** test của stack) · wave ≥ 2: `archive/wave-*/tracking/wave-*/test-cases.md` (kho TC cũ để chọn regression) · `git diff` của `docs/` từ commit đóng wave trước (tài liệu đổi) · `knowledge-base/<target>.md` §Gotchas.
 
 ## Việc — test case black-box: VIẾT ĐỀ → (bug-hunter rà) → CHẠY

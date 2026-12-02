@@ -38,7 +38,7 @@
                 1 dòng điều quan sát THẬT (status · body rút gọn · màn hình) — FAIL thì đây chính là báo cáo bug.
                 PASS ≤ ~200 ký tự: mỗi điểm kiểm một giá trị quan sát + MỌI ngoại lệ / lệch kỳ vọng kèm lý do vẫn PASS.
                 Không kể môi trường / dữ liệu dựng / từng bước (ở `cách chạy`) / bằng chứng lượt cũ.
-                BLOCKED → `hạ tầng: …` hoặc `spec: …`. CHƯA CÓ QUY ĐỊNH → hành vi + phép thử nào + hệ quả.
+                BLOCKED → `hạ tầng: …` hoặc `spec: …`. CHƯA CÓ QUY ĐỊNH → hành vi + phép thử nào + hệ quả + `đã tra: <AC + ca biên FEAT · dòng bảng chính sách · arch §6/§1 · DECISIONS> — không có` (tìm thấy câu trả lời → FAIL/PASS, không phải CHƯA CÓ QUY ĐỊNH).
                 Hết 3 lượt sửa, TC còn FAIL được chuyển sang wave sau → thêm `→ backlog wave N+1`. -->
 ## Phạm vi ảnh hưởng
 <!-- Wave ≥ 2: ĐIỀN TRƯỚC khi viết TC mới (specialist-testing §Regression theo phạm vi ảnh hưởng). Danh sách, KHÔNG phải bảng. Mỗi dòng mở đầu bằng loại:
