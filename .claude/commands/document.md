@@ -120,7 +120,7 @@ Ghi mỗi vòng vào `STATE.md §Challenge log`.
 >
 > **Tick ô `PRE-LOCK AUDIT PASS` (STATE §Gate DOCUMENT) CHỈ khi xong CẢ 2 phần** — xong mỗi (1) chưa được tick. Tick rồi mà còn sửa spec doc (Authority nhận xét thêm) → `trace_docsync` TỰ BỎ TICK: xử CASCADE xong, tới lời chốt kế phải **re-run audit trên bản mới** rồi mới tick lại.
 >
-> **Re-run có trọng tâm** (đỡ phí — tick rụng như nhau, khác độ SÂU lượt audit lại): sửa chữ nghĩa/trình bày không đổi AC/field/luồng → re-trace quanh vùng đổi là đủ, khỏi re-spawn. Đổi AC/luồng/field/màn → re-trace + spawn `pre-mortem` quét lại FEAT/luồng bị ảnh hưởng (+4 câu xuyên-luồng nếu luồng đổi).
+> **Re-run có trọng tâm** (đỡ phí — tick rụng như nhau, khác độ SÂU lượt audit lại): sửa chữ nghĩa/trình bày không đổi AC/field/luồng → re-trace quanh vùng đổi là đủ, khỏi re-spawn. Đổi AC/luồng/field/màn → re-trace + spawn `pre-mortem` quét lại FEAT/luồng bị ảnh hưởng + **câu xuyên-luồng 4 (mâu thuẫn) LUÔN chạy — phần vừa đổi ↔ phần cũ** (+ câu 1–3 nếu luồng đổi).
 
 ## Bước cuối — Chốt + khoá scope
 1. **Trình Authority đọc** toàn bộ doc set → nhận xét → sửa (CASCADE, `trace_docsync` nhắc + rụng tick nếu có) → lặp tới khi Authority nói **"chốt scope" / "chốt tài liệu"**.

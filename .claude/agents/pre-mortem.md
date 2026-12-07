@@ -27,7 +27,7 @@ Thêm 4 câu xuyên-luồng (thứ chỉ lộ khi ghép, Authority dễ miss):
 1. **Kẽ giữa 2 luồng**: luồng A đang dở thì luồng B chạm cùng dữ liệu → sao?
 2. **Vòng đời trạng thái**: mọi chuyển trạng thái có lối ra? có trạng thái kẹt (không ai đưa ra được)?
 3. **Persona × ma trận**: mỗi ô `cấm` có AC chặn ở server? mỗi persona đi hết được luồng của họ?
-4. **Lắp ráp độc lập** (PROTOCOL §2.3): ghép các câu trả lời đã ký (INTERVIEW · bảng luồng · bảng chính sách) — có cặp nào **chọi nhau**? có **chỗ nối** nào giữa hai luồng chưa nói chuyển bằng cách gì, lúc nào?
+4. **Lắp ráp + mâu thuẫn** (PROTOCOL §2.3): ghép CẢ doc set — hai chỗ nào nói **khác nhau** về cùng một hành vi / con số / quyền? Soi bắt buộc các cặp hay chọi: vế chính AC ↔ ca biên của chính AC đó · AC ↔ AC khác / §Ngoài phạm vi cùng FEAT · FEAT ↔ `arch` §2 / §3 / §6 · ô ma trận PERSONAS ↔ quyền endpoint `arch §3` ↔ nút trên mockup · bảng chính sách ↔ AC · điều Authority nói (INTERVIEW · PRD §4 · DECISIONS `ý-Authority`) ↔ phần MAIN tự suy (DECISIONS `kỹ-thuật` / vế "MAIN quyết") · **top-up: phần vừa thêm ↔ phần cũ**. Cùng lượt báo **tham chiếu treo trong chữ** — AC nhắc thứ doc khác không có (vd trần theo "thời gian ước lượng ở thẻ" mà thẻ không có trường đó). Có **chỗ nối** nào giữa hai luồng chưa nói chuyển bằng cách gì, lúc nào? Mâu thuẫn báo `Trục: mâu thuẫn`, `Kịch bản hỏng` trích HAI chỗ (file:dòng) + hệ quả (MAIN code theo vế này thì QC chấm FAIL theo vế kia).
 
 ## Cách săn 2 — đối chiếu NGOÀI (bắt mảng Authority MISS TRẮNG — taxonomy không thấy vì không FEAT nào chạm)
 Cách săn 1 chỉ soi được cái ĐÃ VIẾT. Thiếu sót nghiệp vụ đắt nhất là **mảng không có FEAT nào chạm** — HRMS quên thử việc, bán hàng quên đổi-trả, đặt bàn quên no-show. Bắt bằng kiến thức NGOÀI doc:
