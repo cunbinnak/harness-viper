@@ -90,7 +90,7 @@ Giới hạn **~5 thăm dò / hành động**, ưu tiên hành động chạm ti
 
 **Chạy**: TC nguồn `R` và `@smoke` TRƯỚC TC mới. FAIL ở TC `R` = chỗ đã giao bị phá → **BLOCKER**.
 
-**Fix-loop** (cùng phương pháp, quy mô nhỏ): chạy lại TC FAIL + BLOCKED + `@smoke` của luồng bị chạm + TC (cũ và mới) của AC mà **các finding vừa sửa** nêu, đúng ca finding chạm (MAIN chuyển nguyên danh sách mã finding; nội dung do reviewer / bug-hunter / persona báo, không phải MAIN khai). Lượt re-review có dòng `B` trong `Chức năng cũ bị chạm` (MAIN chuyển kèm) → thêm TC theo dòng B như trên. Không chạy lại cả bộ.
+**Fix-loop** (cùng phương pháp, quy mô nhỏ): chạy lại TC FAIL + BLOCKED; `@smoke` của luồng bị chạm + TC (cũ và mới) của AC mà **các finding đã sửa** nêu, đúng ca finding chạm, chỉ chạy ở **lượt có quét** (một lần — `/verify` Bước 5) (MAIN chuyển nguyên danh sách mã finding; nội dung do reviewer / bug-hunter / persona báo, không phải MAIN khai). Lượt re-review có dòng `B` trong `Chức năng cũ bị chạm` (MAIN chuyển kèm) → thêm TC theo dòng B như trên. Không chạy lại cả bộ.
 
 **Lỗi nở ngoài vùng đã chọn** (dogfood, persona hoặc lượt sau lộ lỗi ở chỗ không được chọn) = phân tích sót một phụ thuộc: viết 1 TC tái hiện (`mô tả` ghi mã finding) và MAIN ghi cặp phụ thuộc đó vào `knowledge-base/<target>.md` §Gotchas — wave sau bước 1 đọc lại.
 
