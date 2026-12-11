@@ -741,6 +741,7 @@ def gate_build(r: Report) -> None:
     r.check(not todo, f"backlog xếp wave {wave} cần top-up đều đã top-up"
             + (f" — CHƯA: {' | '.join(todo)} (→ /document top-up, xong ghi `đã top-up → …` ở cột Xử)" if todo else ""))
     _check_proof(r, wave)
+    _check_flows(r, wave)
     # test tích hợp theo AC — lỗi mức LUỒNG (nhiều bước · DB thật · job) phải bị bắt ở BUILD, unit test có mock không thấy
     gaps, n_it = integration_ac_gaps(wave)
     acs = in_scope_acs(wave)
@@ -784,6 +785,23 @@ def _check_proof(r: Report, wave: str) -> None:
             r.check(bool(t) and bool(t.get("healthy")), f"target `{name}` ({kind}) chạy thật — proof healthy")
         else:  # mobile — không proof qua docker, dựa tick STATE (emulator)
             r.note(f"target `{name}` ({kind}) — emulator, không proof docker; dựa ô tick STATE")
+
+
+def flow_gaps(feats: set[str], flows: list[dict], commit: str) -> list[str]:
+    """/build Bước 7: FEAT có AC in-scope chưa có lượt tự kiểm luồng THÔNG — rc 0 · lệnh chạm hệ đang chạy ·
+    trên đúng commit code hiện tại (sửa code sau lần thử = phải thử lại)."""
+    ok = [f for f in flows if f.get("rc") == 0 and f.get("live") and not f.get("dirty") and f.get("commit") == commit]
+    covered = {x for f in ok for x in f.get("feats", [])}
+    return sorted(feats - covered)
+
+
+def _check_flows(r: Report, wave: str) -> None:
+    proof = read_proof(wave) or {}
+    feats = {f for f, _ in in_scope_acs(wave)}
+    gaps = flow_gaps(feats, proof.get("flows", []), last_code_commit())
+    r.check(bool(feats) and not gaps, f"Bước 7 — mỗi FEAT có AC in-scope có luồng tự kiểm THÔNG trên hệ đang chạy "
+            f"(`capture_proof.py --flow … --feat … -- <lệnh thử>`, đúng commit code hiện tại)"
+            + (f" — CHƯA: {', '.join(gaps[:8])}" + (f" (+{len(gaps) - 8})" if len(gaps) > 8 else "") if gaps else ""))
 
 
 def _check_impact(r: "Report", wave: str, rows: list[dict], text: str) -> None:

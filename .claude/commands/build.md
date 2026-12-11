@@ -98,7 +98,8 @@ Backend (cấp API theo `arch §3`) phải có **endpoint THẬT chạy được
 ## Bước 7 — Tự kiểm luồng trước khi bàn giao (như dev tự test xong mới giao QC)
 Làm xong tính năng thì **tự gọi thử trên hệ đang chạy** (Bước 6) xem luồng **thông** theo happy path — chưa thông thì chưa giao sang VERIFY:
 - Mỗi luồng vừa phát triển (`§References` "Bảng luồng phủ" của FEAT có AC in-scope) + luồng cũ gọi vào phần vừa đổi: đi **happy path một lượt** như người dùng — gọi API thật (curl) / bấm trên màn / nhắn bot — thấy kết quả đúng (response + đọc lại dữ liệu).
-- Không thông → sửa → `git commit` → rebuild → thử lại. Ca biên, phá, đối kháng để QC (VERIFY). Ghi vào commit message: luồng · đã thử bằng gì · kết quả.
+- Không thông → sửa → `git commit` → rebuild → thử lại. Ca biên, phá, đối kháng để QC (VERIFY).
+- Mỗi lượt thử chạy qua `python scripts/capture_proof.py --flow "<luồng>" --feat FEAT-x[,FEAT-y] -- <lệnh thử>` — script chạy lệnh, ghi vào `proof.json` (lệnh · mã thoát · commit). Lệnh phải **tự kiểm kết quả** và thoát ≠ 0 khi sai (`curl -f` · `grep -q` · assert trong script tạm) và chạm hệ đang chạy (localhost / `docker compose exec`). Gate BUILD đòi mọi FEAT có AC in-scope có lượt **thông** trên đúng commit code hiện tại — sửa code sau đó thì thử lại.
 
 ## Bước cuối — Chốt
 1. `make check` xanh

@@ -92,6 +92,19 @@ def main() -> int:
         (t / "src" / "db.py").write_text("URL = 'sqlite:///data.db'")
         check(not pg_target and gate._uses_sqlite_in_src(t / "tests"),
               "gate: SQLite trong test chỉ là DB nhúng khi code chính không dùng SQLite")
+
+    # 1d. /build Bước 7 — lượt tự kiểm luồng ghi vào proof.json, gate đòi phủ FEAT in-scope
+    import capture_proof as cp
+    check(cp.touches_live(["curl", "-fsS", "http://localhost:8080/api"]) and not cp.touches_live(["true"]),
+          "capture_proof: lệnh thử phải chạm hệ đang chạy (localhost / docker exec)")
+    pr = cp.upsert_flow(cp.upsert_flow({}, {"flow": "A", "rc": 1}), {"flow": "A", "rc": 0})
+    check(pr["flows"] == [{"flow": "A", "rc": 0}], "capture_proof: thử lại cùng luồng thì thay lượt cũ")
+    ok = {"rc": 0, "live": True, "dirty": False, "commit": "c1", "feats": ["FEAT-a"]}
+    check(gate.flow_gaps({"FEAT-a"}, [ok], "c1") == []
+          and gate.flow_gaps({"FEAT-a"}, [ok], "c2") == ["FEAT-a"]
+          and gate.flow_gaps({"FEAT-a"}, [dict(ok, live=False)], "c1") == ["FEAT-a"]
+          and gate.flow_gaps({"FEAT-a", "FEAT-b"}, [ok], "c1") == ["FEAT-b"],
+          "gate: FEAT in-scope cần lượt thông · đúng commit · chạm hệ thật")
     check(qa_iso.faketime_value(_dt.datetime.fromisoformat("2027-01-01T00:00:50+07:00"),
                                 _dt.datetime(2026, 12, 31, 16, 0, 0, tzinfo=_dt.timezone.utc)) == "+3650",
           "qa_iso.faketime_value: độ lệch giây đúng múi giờ")

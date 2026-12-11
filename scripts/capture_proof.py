@@ -19,6 +19,7 @@ Usage: python scripts/capture_proof.py [--wave N] [--compose deployment/local/do
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import re
@@ -258,16 +259,70 @@ def convention_debt() -> dict:
     return out
 
 
+_LIVE = re.compile(r"localhost|127\.0\.0\.1|docker(-| )compose[^\n]*exec|docker exec|https?://[\w.-]+:\d+")
+
+
+def touches_live(cmd: list[str]) -> bool:
+    """Lệnh thử có chạm hệ đang chạy không: dòng lệnh hoặc file script nó gọi chứa địa chỉ local / docker exec.
+    Xét lúc ghi vì script thử là file tạm (luật #9 dọn ngay)."""
+    texts = [" ".join(cmd)]
+    for a in cmd:
+        f = (ROOT / a) if not Path(a).is_absolute() else Path(a)
+        if f.is_file() and f.stat().st_size < 200_000:
+            texts.append(f.read_text(encoding="utf-8", errors="ignore"))
+    return any(_LIVE.search(x) for x in texts)
+
+
+def upsert_flow(proof: dict, entry: dict) -> dict:
+    """Ghi lượt tự kiểm luồng (/build Bước 7) vào proof — cùng tên luồng thì thay lượt cũ."""
+    proof["flows"] = [f for f in proof.get("flows", []) if f.get("flow") != entry["flow"]] + [entry]
+    return proof
+
+
+def run_flow(wave: str, name: str, feats: str, cmd: list[str]) -> int:
+    """Chạy THẬT lệnh thử luồng (curl / script gửi tin bot … vào hệ đang chạy) → ghi kết quả vào proof.json."""
+    if not cmd:
+        print("Thiếu lệnh thử sau `--` (vd: -- curl -fsS http://localhost:8080/...)", file=sys.stderr)
+        return 1
+    try:
+        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
+                           env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"})   # Windows: in tiếng Việt không chết cp1252
+        rc, out = p.returncode, (p.stdout + p.stderr).strip()
+    except Exception as e:
+        rc, out = 127, str(e)
+    entry = {"flow": name, "feats": [f.strip() for f in feats.split(",") if f.strip()], "cmd": " ".join(cmd),
+             "rc": rc, "live": touches_live(cmd), "tail": out[-400:], "at": datetime.datetime.now().isoformat(timespec="seconds"), **code_state()}
+    path = ROOT / "tracking" / f"wave-{wave}" / "proof.json"
+    try:
+        proof = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        proof = {"wave": int(wave)}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(upsert_flow(proof, entry), ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[flow wave {wave}] {name} ({', '.join(entry['feats']) or 'không gắn FEAT'}): "
+          f"{'✓ thông' if rc == 0 else f'✗ rc={rc}'}" + ("  ! services/ còn sửa chưa commit — gate không tính" if entry["dirty"] else "")
+          + ("" if entry["live"] else "  ! lệnh không chạm hệ đang chạy (localhost / docker exec) — gate không tính"))
+    if rc:
+        print("  " + entry["tail"][-300:].replace(chr(10), chr(10) + "  "))
+    return 0 if rc == 0 else 1
+
+
 def main(argv: list[str]) -> int:
+    rest = argv[argv.index("--") + 1:] if "--" in argv else []
+    argv = argv[:argv.index("--")] if "--" in argv else argv
     ap = argparse.ArgumentParser()
     ap.add_argument("--wave", default=None)
     ap.add_argument("--compose", default="deployment/local/docker-compose.yml")
+    ap.add_argument("--flow", default=None, help="/build Bước 7: tên luồng tự kiểm — lệnh thử đặt sau `--`")
+    ap.add_argument("--feat", default="", help="FEAT luồng này đi qua, cách nhau dấu phẩy")
     args = ap.parse_args(argv[1:])
 
     wave = args.wave or state_wave()
     if not wave.isdigit():
         print(f"Wave không rõ ({wave!r}) — cần đang mở wave. Không sinh proof.", file=sys.stderr)
         return 1
+    if args.flow:
+        return run_flow(wave, args.flow, args.feat, rest)
 
     check = run_check()
     targets, derr = build_targets(wave, args.compose)
@@ -279,6 +334,11 @@ def main(argv: list[str]) -> int:
         integration = {"files": it_files, "ac_missing": it_gaps, "h2": _gate.h2_in_tests()}
     except Exception as e:   # không chặn việc chụp proof
         integration = {"error": str(e)[:200]}
+    out = ROOT / "tracking" / f"wave-{wave}" / "proof.json"
+    try:   # giữ các lượt tự kiểm luồng (Bước 7) — chụp lại proof không xoá chúng
+        flows = json.loads(out.read_text(encoding="utf-8")).get("flows", [])
+    except Exception:
+        flows = []
     proof = {
         "wave": int(wave),
         "check": check,
@@ -286,9 +346,9 @@ def main(argv: list[str]) -> int:
         "code": code,         # commit mới nhất chạm services/ + còn sửa dở không — gate đòi đúng commit hiện tại
         "targets": targets,   # per-target tagged: {target, kind, health, healthy} — gate đối chiếu ROADMAP
         "convention_debt": convention_debt(),   # nợ convention TOÀN code — gate so với proof đóng wave trước (không được tăng)
+        "flows": flows,       # lượt tự kiểm luồng trên hệ đang chạy (capture_proof --flow) — gate BUILD đòi phủ FEAT in-scope
         "note": "HARNESS capture_proof.py — agent KHÔNG được ghi (guard_proof chặn Write/Edit).",
     }
-    out = ROOT / "tracking" / f"wave-{wave}" / "proof.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(proof, ensure_ascii=False, indent=2), encoding="utf-8")
 
