@@ -95,6 +95,11 @@ Backend (cấp API theo `arch §3`) phải có **endpoint THẬT chạy được
 - **mobile**: build + chạy **emulator** (KHÔNG docker; VERIFY mobile chưa tự động, xem `dogfood.md`)
 - **desktop**: `npm run package` → mở bản đóng gói (`env -u ELECTRON_RUN_AS_NODE "out/<App>-win32-x64/<App>.exe"`) · `make doctor` exit 0 (KHÔNG docker)
 
+## Bước 7 — Tự kiểm luồng trước khi bàn giao (như dev tự test xong mới giao QC)
+Làm xong tính năng thì **tự gọi thử trên hệ đang chạy** (Bước 6) xem luồng **thông** theo happy path — chưa thông thì chưa giao sang VERIFY:
+- Mỗi luồng vừa phát triển (`§References` "Bảng luồng phủ" của FEAT có AC in-scope) + luồng cũ gọi vào phần vừa đổi: đi **happy path một lượt** như người dùng — gọi API thật (curl) / bấm trên màn / nhắn bot — thấy kết quả đúng (response + đọc lại dữ liệu).
+- Không thông → sửa → `git commit` → rebuild → thử lại. Ca biên, phá, đối kháng để QC (VERIFY). Ghi vào commit message: luồng · đã thử bằng gì · kết quả.
+
 ## Bước cuối — Chốt
 1. `make check` xanh
 2. **Đã commit** mọi thứ (build/test pass mà không commit = coi như CHƯA làm — đây là nguyên nhân từng mất code)
