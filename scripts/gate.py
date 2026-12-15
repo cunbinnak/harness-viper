@@ -469,6 +469,38 @@ def tc_deferrable(x: dict) -> bool:
             and not re.search(r"@smoke|@trọng-yếu", x["tag"]))
 
 
+_TRIAGE = re.compile(r"(sửa|backlog|chặn hạ tầng)\s*:\s*(.*?)(?=\s·\s*(?:sửa|backlog|chặn hạ tầng)\s*:|\||$)", re.I)
+
+
+def triage(findings: str) -> dict[str, tuple[str, str]]:
+    """Nhãn MAIN gắn cho từng TC trên dòng mở lượt (`Lượt k — mở X · sửa: … · backlog: … · chặn hạ tầng: …`) →
+    {TC: (nhãn, đoạn chữ kèm theo)}; dòng lượt sau ghi đè lượt trước."""
+    out: dict[str, tuple[str, str]] = {}
+    for ln in findings.splitlines():
+        if not re.search(r"\blượt\s*\d", ln, re.I):
+            continue
+        for m in _TRIAGE.finditer(ln):
+            for part in re.split(r"(?=TC-\d+-\d+)", m.group(2)):
+                t = re.match(r"TC-\d+-\d+", part)
+                if t:
+                    out[t.group(0)] = (m.group(1).lower(), part)
+    return out
+
+
+def tw_round(rows: list[dict]) -> int:
+    """Lượt sửa ĐÃ được test-writer chạy lại (dấu `(lượt k)` trên cột kết quả) — đếm theo việc đã làm, không theo dòng MAIN ghi."""
+    return max([int(n) for x in rows for n in re.findall(r"LƯỢT\s*(\d+)", x["res"], re.I)] or [0])
+
+
+def loop_misses(rows: list[dict], tri: dict[str, tuple[str, str]], k: int) -> list[str]:
+    """TC FAIL / BLOCKED lọt khỏi vòng sửa lượt k: không có kết quả của lượt k, cũng không có nhãn backlog / chặn hạ tầng."""
+    def cur(res: str) -> int:
+        m = re.match(r"\w+\s*\(\s*LƯỢT\s*(\d+)", res, re.I)
+        return int(m.group(1)) if m else 0
+    return [x["tc"] for x in rows if x["res"].startswith(("FAIL", "BLOCKED"))
+            and cur(x["res"]) < k and tri.get(x["tc"], ("",))[0] not in ("backlog", "chặn hạ tầng")]
+
+
 def impact_block(text: str) -> list[str]:
     """Các dòng danh sách của đoạn `## Phạm vi ảnh hưởng` trong test-cases.md (hết đoạn ở heading kế tiếp / dòng bảng đầu tiên)."""
     m = re.search(r"^#{1,4}\s*Phạm vi ảnh hưởng[^\n]*\n(.*?)(?=^#{1,4}\s|^\||\Z)", text, flags=re.M | re.S)
@@ -872,12 +904,31 @@ def gate_verify(r: Report) -> None:
     r.check(not extra, f"tracking/wave-{wave}/ chỉ có 3 file (luật #9: test-cases.md · fidelity.md · proof.json)"
             + (f" — THỪA: {', '.join(extra[:5])} (script/ảnh/log là file tạm → để NGOÀI repo, dọn đi)" if extra else ""))
     # hết 3 lượt sửa (verify.md Bước 5): dòng còn mở được chuyển `→ backlog wave N+1` — chỉ nhận khi §Findings đã ghi tới lượt 3
-    rounds = [int(n) for n in re.findall(r"\b(?:lượt|vòng)\s*([1-9])\b", section("STATE.md", "Findings"), flags=re.I)]   # "lượt 3" / "vòng 3", không bắt "lượt 30s"
-    capped = bool(rounds) and max(rounds) >= 3
+    k = tw_round(rows)   # lượt test-writer ĐÃ chạy lại — gộp 2 lượt vào 1 lần chạy thì chỉ tính 1
+    rounds = [k] if k else []
+    capped = k >= 3
     moved = lambda txt: capped and bool(re.search(r"backlog\s*wave", txt or "", re.I))
+    tri = triage(section("STATE.md", "Findings"))
+    protected = lambda x: x["src"] == "R" or bool(re.search(r"@smoke|@trọng-yếu", x["tag"]))
+    # vòng sửa kín: mỗi lượt, mọi TC FAIL / BLOCKED hoặc được chạy lại, hoặc có nhãn backlog / chặn hạ tầng (verify.md Bước 5)
+    if k:
+        miss = loop_misses(rows, tri, k)
+        r.check(not miss, f"vòng sửa lượt {k}: mọi TC FAIL / BLOCKED đã chạy lại ở lượt {k} hoặc có nhãn `backlog` / `chặn hạ tầng` "
+                "ở dòng mở lượt (verify.md Bước 5)" + (f" — BỎ SÓT {len(miss)}: {', '.join(miss[:8])}" if miss else ""))
+    # chặn hạ tầng: không tính lỗi code, nhưng phải có nguyên nhân + đã thử gì + điều kiện mở lại để Authority xét
+    blocked_ok = {x["tc"] for x in rows if x["res"].startswith("BLOCKED") and tri.get(x["tc"], ("",))[0] == "chặn hạ tầng"
+                  and re.search(r"đã thử", tri[x["tc"]][1], re.I) and re.search(r"mở lại", tri[x["tc"]][1], re.I)}
+    weak = [t for t, (lb, _) in tri.items() if lb == "chặn hạ tầng" and t not in blocked_ok]
+    if weak:
+        r.note(f"{len(weak)} TC gắn `chặn hạ tầng` nhưng thiếu `đã thử:` / `mở lại khi:` hoặc không phải BLOCKED — "
+               f"chưa tính là chặn ({', '.join(weak[:6])})")
+    if blocked_ok:
+        r.note(f"CHẶN HẠ TẦNG — không tính lỗi code, Authority xét nguyên nhân / đã thử / điều kiện mở lại: "
+               + " · ".join(f"{t} ({tri[t][1].strip()[len(t):].strip(' ()')[:90]})" for t in sorted(blocked_ok)[:6]))
     # không còn TC chưa xong: FAIL · BLOCKED · CHƯA CHẠY · trống (CHƯA CÓ QUY ĐỊNH không tính — không phải bug, đi backlog)
-    open_tc = [x for x in rows if not x["res"] or x["res"].startswith(("FAIL", "BLOCKED", "CHƯA CHẠY"))]
-    deferred = [x for x in open_tc if x["res"].startswith(("FAIL", "BLOCKED")) and moved(x["ev"]) and tc_deferrable(x)]
+    open_tc = [x for x in rows if (not x["res"] or x["res"].startswith(("FAIL", "BLOCKED", "CHƯA CHẠY"))) and x["tc"] not in blocked_ok]
+    deferred = [x for x in open_tc if x["res"].startswith(("FAIL", "BLOCKED")) and capped and not protected(x)
+                and ((moved(x["ev"]) and tc_deferrable(x)) or tri.get(x["tc"], ("",))[0] == "backlog")]
     refused = [x["tc"] for x in open_tc if moved(x["ev"]) and x not in deferred]
     if refused:
         r.note(f"{len(refused)} TC ghi `→ backlog` nhưng KHÔNG được chuyển ({', '.join(refused[:6])}) — chưa được test-writer "
@@ -936,7 +987,7 @@ def gate_verify(r: Report) -> None:
     _check_proof(r, wave)   # vòng sửa đổi code → proof phải chụp lại đúng commit mới nhất
     _state_checkboxes(r, "VERIFY")
     if capped:
-        r.note(f"§Findings đã ghi tới lượt {max(rounds)} — hết 3 lượt (verify.md Bước 5): DỪNG sửa, dòng còn mở → `backlog "
+        r.note(f"test-writer đã chạy lại tới lượt {max(rounds)} — hết 3 lượt (verify.md Bước 5): DỪNG sửa, dòng còn mở → `backlog "
                "wave N+1`; còn BLOCKER = KHÔNG ĐẠT, không còn = ĐẠT CÓ ĐIỀU KIỆN; báo Authority")
 
 

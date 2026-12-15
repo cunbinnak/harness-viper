@@ -64,6 +64,16 @@ def main() -> int:
     t = lambda res, src="AC", tag="": {"res": res, "src": src, "tag": tag}
     check(gate.tc_deferrable(t("FAIL (LƯỢT 2)")) and not gate.tc_deferrable(t("FAIL")),
           "gate.tc_deferrable: chỉ chuyển TC đã được test-writer chạy lại (có `(lượt k)`)")
+    tri = gate.triage("| x | Lượt 2 — mở 5 · sửa: TC-7-001, TC-7-002 · backlog: TC-7-003 (ngoài AC) · "
+                      "chặn hạ tầng: TC-7-004 (gói Claude cạn; đã thử: chờ 1 giờ; mở lại khi: gói làm mới) |")
+    check(tri["TC-7-001"][0] == "sửa" and tri["TC-7-003"][0] == "backlog" and tri["TC-7-004"][0] == "chặn hạ tầng"
+          and "đã thử" in tri["TC-7-004"][1], "gate.triage: đọc nhãn sửa / backlog / chặn hạ tầng trên dòng mở lượt")
+    lr = [t("FAIL (LƯỢT 2) ← FAIL"), t("FAIL"), t("BLOCKED"), t("PASS (LƯỢT 1) ← FAIL")]
+    for i, x in enumerate(lr):
+        x["tc"] = f"TC-7-00{i + 1}"
+    check(gate.tw_round(lr) == 2 and gate.loop_misses(lr, {}, 2) == ["TC-7-002", "TC-7-003"]
+          and gate.loop_misses(lr, {"TC-7-002": ("backlog", ""), "TC-7-003": ("chặn hạ tầng", "")}, 2) == [],
+          "gate: lượt đếm theo dấu test-writer · TC FAIL/BLOCKED không chạy lại, không nhãn = bỏ sót")
     check(not any(gate.tc_deferrable(x) for x in (t("FAIL (LƯỢT 3)", "R"), t("FAIL (LƯỢT 3)", tag="@smoke"),
                                                     t("FAIL (LƯỢT 3)", tag="@trọng-yếu"))),
           "gate.tc_deferrable: không chuyển TC nguồn R / @smoke / @trọng-yếu")
