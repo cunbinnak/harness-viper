@@ -24,9 +24,9 @@
 ## §4 Đường ra
 - HTTPS bắt buộc, redirect http→https. CORS chỉ mở domain của mình. Không trả stack trace / thông tin nội bộ ra response lỗi.
 - Rate limit ít nhất cho: đăng nhập · đăng ký · endpoint ghi dữ liệu · endpoint gửi email/SMS.
-- **Profile mặc định không fail-open**: `spring.profiles.active` không có default `local`/`dev`; endpoint chỉ-dev (`@Profile("local")`, ký token hộ) không được có trong build prod. Swagger/`/v3/api-docs`/actuator **tắt hoặc sau auth** ở prod.
+- **Môi trường mặc định không fail-open**: biến chọn môi trường (Spring `SPRING_PROFILES_ACTIVE` · Python `APP_ENV`) không có default `local`/`dev`; endpoint chỉ-dev (ký token hộ, đổi giờ) không có trong build prod. Swagger/`/v3/api-docs`/actuator **tắt hoặc sau auth** ở prod.
 - **Security header**: CSP · HSTS · `X-Content-Type-Options: nosniff` · `frame-ancestors`/`X-Frame-Options` · `Referrer-Policy` (nginx `add_header` hoặc `next.config` `headers()`). Cookie phiên: `HttpOnly` + `Secure` + `SameSite`.
-- **Đứng sau reverse proxy**: lấy IP client qua proxy tin cậy (`server.forward-headers-strategy` + nginx `X-Forwarded-For`), không `getRemoteAddr()` trần (mọi user chung một bucket rate limit) và không tin `X-Forwarded-For` client tự gửi. List có **trần page size** (vd ≤ 100).
+- **Đứng sau reverse proxy**: lấy IP client qua proxy tin cậy (Spring `server.forward-headers-strategy` · uvicorn `--proxy-headers --forwarded-allow-ips=<IP proxy>`), không lấy IP kết nối trần (mọi user chung một bucket rate limit) và không tin `X-Forwarded-For` client tự gửi. Trần page size: `CONVENTIONS §9`.
 
 ## §5 Dữ liệu
 - Chỉ thu thập dữ liệu AC trong PRD cần — không "lưu sẵn cho sau này". Dữ liệu nhạy cảm (SĐT/địa chỉ/thanh toán): nói rõ lưu gì, dùng gì.
@@ -34,7 +34,7 @@
 
 ## §6 Phụ thuộc
 - Chạy audit package manager trước publish; lỗ hổng nghiêm trọng → vá hoặc đổi thư viện. Không cài thư viện lạ chỉ vì một hàm tiện.
-- **SCA bắt buộc ở VERIFY**: `./gradlew dependencyCheckAnalyze` / `uv run pip-audit` (hoặc osv-scanner) + `npm audit --omit=dev --audit-level=high`. Không chạy được (mạng, thiếu plugin) → ghi MINOR kèm "cần kiểm chứng", không im lặng bỏ qua.
+- **SCA bắt buộc ở VERIFY**: `./gradlew dependencyCheckAnalyze` / `uvx pip-audit` (hoặc osv-scanner) + `npm audit --omit=dev --audit-level=high`. Không chạy được (mạng, thiếu plugin) → ghi MINOR kèm "cần kiểm chứng", không im lặng bỏ qua.
 
 ## §7 Ngoại lệ đã chấp nhận
 > Mục nào cố tình bỏ qua thì ghi đây kèm điều kiện làm lại. Để trống mà lờ đi là cách sản phẩm chết.

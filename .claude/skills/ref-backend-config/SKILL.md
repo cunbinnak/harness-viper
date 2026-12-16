@@ -1,11 +1,10 @@
 ---
 name: ref-backend-config
 description: >
-  Reference patterns cho backend service configuration và scaffold — application.yml (Spring Boot 4.x),
-  profiles (local/dev/sit/prod), env var binding, secrets management (Azure Key Vault),
-  Spring Security OAuth2 Resource Server (JWT), database connection pooling (HikariCP),
-  Kafka consumer/producer config, Redis cache config, Temporal workflow client config,
-  observability config, Gradle setup, Dockerfile (multi-stage), .gitignore.
+  Reference patterns cho backend Spring Boot 4.x — application.yml, profiles, env var binding,
+  secret ref, Spring Security OAuth2 Resource Server (JWT), connection pooling (HikariCP),
+  observability, Gradle setup (JaCoCo · PMD · ArchUnit · SCA), Dockerfile (multi-stage), .gitignore.
+  Kafka → ref-backend-kafka · Redis → ref-backend-redis · HTTP client → ref-backend-restclient.
   Consult khi scaffold target backend mới hoặc khi cần config pattern cụ thể.
 ---
 
@@ -47,22 +46,6 @@ spring:
     password: ${DB_PASSWORD:dev_password}
 ```
 
-### Node.js 22 (e.g. Node.js + TypeScript)
-
-```typescript
-// src/config/index.ts
-import { z } from 'zod';
-
-const schema = z.object({
-  NODE_ENV: z.enum(['local', 'dev', 'sit', 'prod']).default('local'),
-  PORT: z.coerce.number().default(<port>),
-  UPSTREAM_<SERVICE>_URL: z.string().url(),
-  REDIS_URL: z.string().url().default('redis://localhost:6379'),
-});
-
-export const config = schema.parse(process.env);
-```
-
 ## 2. Profile Strategy
 
 | Profile | Purpose |
@@ -72,7 +55,7 @@ export const config = schema.parse(process.env);
 | `sit` | System Integration Test — production-like, managed services |
 | `prod` | Production — hardened, managed services |
 
-**Profile files bắt buộc** — mỗi service PHẢI có đủ:
+**Profile files** — base + một file cho **mỗi môi trường dự án triển khai** (khai ở TECHSTACK; thường dev · sit · prod) + `local` cho máy dev:
 
 ```
 src/main/resources/
@@ -84,7 +67,7 @@ src/main/resources/
 
 Mỗi profile file override env-specific values: DB URL, secrets ref, log level, feature flags, Kafka bootstrap, cache TTL. KHÔNG để tất cả config trong `application.yml` base rồi chỉ dùng env var — mỗi môi trường phải có file riêng để dễ review và audit.
 
-> **Bắt buộc:** target backend phải có **base `application.yml` + ≥1 file `application-<dev|sit|prod>.{yml,properties}`**. Scaffold chỉ base (thiếu profile) là thiếu — bổ sung trước khi qua `/verify`.
+> Scaffold chỉ có base (thiếu file của môi trường TECHSTACK khai) là thiếu — bổ sung trước khi qua `/verify`. Mục này là nguồn DUY NHẤT về profile (stack §5 · review-backend trỏ về đây).
 
 Default profile resolution:
 - Local developer: KHÔNG fallback — đặt `SPRING_PROFILES_ACTIVE=local` qua compose/.env (SECURITY §4)
@@ -129,17 +112,17 @@ OIDC_CLIENT_SECRET=<secret-ref>
 ```yaml
 # Config declares refs, not values
 datasource:
-  password: ${DB_PASSWORD_REF:secret://<secrets-manager-path>/db-password}
+  password: ${DB_PASSWORD_REF}          # giá trị = secret://<secrets-manager-path>/db-password — KHÔNG default (SECURITY §1)
 
 oidc:
-  client-secret: ${OIDC_SECRET_REF:secret://<secrets-manager-path>/oidc-client-secret}
+  client-secret: ${OIDC_SECRET_REF}
 ```
 
 ### Secrets Manager options
 
 | Manager | When to use |
 |---|---|
-| Azure Key Vault (e.g. AWS Secrets Manager) | Production AWS deployment |
+| Azure Key Vault · AWS Secrets Manager · GCP Secret Manager | Theo cloud triển khai |
 | HashiCorp Vault | Multi-cloud or on-prem |
 | Kubernetes Secrets | Standalone K8s với sealed-secrets |
 | `.env` files (dev only) | Local development (Compose stack) |
@@ -180,43 +163,10 @@ spring:
 ```
 
 ### HTTP Client
-
-```yaml
-http-client:
-  connect-timeout-ms: 5000
-  read-timeout-ms: 10000
-  max-connections: 50
-  max-connections-per-host: 10
-```
+Timeout · pool · retry theo client → `ref-backend-restclient` (nguồn duy nhất).
 
 ## 6. Kafka Config
-
-```yaml
-spring:
-  kafka:
-    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.apache.kafka.common.serialization.StringSerializer
-      acks: all               # wait for all in-sync replicas — at-least-once guarantee
-      retries: 3
-      properties:
-        enable.idempotence: true
-    consumer:
-      group-id: ${KAFKA_CONSUMER_GROUP_ID:<name>-consumer}
-      auto-offset-reset: earliest
-      enable-auto-commit: false
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-    listener:
-      ack-mode: manual        # manual ack — consumer controls offset commit
-```
-
-```bash
-# Env vars
-KAFKA_BOOTSTRAP_SERVERS=kafka:9092
-KAFKA_CONSUMER_GROUP_ID=<name>-consumer
-```
+→ `ref-backend-kafka` (nguồn duy nhất: serializer · group · retry/DLT · env var).
 
 ## 7. Observability Config
 
@@ -255,6 +205,7 @@ plugins {
     id 'io.spring.dependency-management' version '1.1.7'
     id 'java'
     id 'jacoco'
+    id 'org.owasp.dependencycheck' version '13.1.0'   // SCA — `./gradlew dependencyCheckAnalyze` (SECURITY: bắt buộc ở VERIFY)
     id 'pmd'      // plugin có sẵn của Gradle — `check` tự chạy pmdMain: convention máy chặn (stack-spring-boot §3), đọc cú pháp nên KHÔNG phụ thuộc gốc package
 }
 
@@ -299,7 +250,7 @@ pmd {
     ruleSetFiles = files('config/pmd/ruleset.xml')
     ruleSets = []                 // chỉ dùng ruleset của khung, không bộ mặc định
     consoleOutput = true
-    ignoreFailures = false        // vi phạm = `check` ĐỎ ngay ở BUILD. Dự án đang chạy có nợ cũ → xem ghi chú baseline dưới
+    ignoreFailures = false        // vi phạm = `check` ĐỎ ngay ở BUILD — KHÔNG đổi sang true (tắt cả vi phạm mới); nợ cũ → ghi chú baseline dưới
 }
 tasks.named('pmdTest') { enabled = false }
 ```
@@ -317,7 +268,7 @@ tasks.named('pmdTest') { enabled = false }
 </ruleset>
 ```
 > Luật cây/package/tầng (entity, repository, scheduler, enum, *Impl có interface, query ngoài repository, gọi chéo module) do **ArchUnit** chặn (`ref-backend-pattern §7.5`); wildcard import · `"X".equals` · map tay 1-1 vẫn soi bằng lệnh ở `review-backend §3`.
-> **Baseline cho dự án đang chạy** (bật PMD/ArchUnit lần đầu mà đỏ hàng loạt): KHÔNG tắt luật, KHÔNG xoá rule. Ghi 1 dòng `DECISIONS` (số vi phạm lúc bật + wave trả nợ) → PMD tạm `ignoreFailures = true`, ArchUnit dùng `FreezingArchRule` → `capture_proof.py` đếm vi phạm toàn code mỗi wave, gate báo khi số đếm TĂNG (nợ không được phình). Trả hết nợ → bật lại `ignoreFailures = false`.
+> **Baseline cho dự án đang chạy** (bật PMD/ArchUnit lần đầu mà đỏ hàng loạt): KHÔNG tắt luật, KHÔNG xoá rule. Ghi 1 dòng `DECISIONS` (số vi phạm lúc bật + wave trả nợ) → PMD: file cũ vào `<exclude-pattern>.*/TenFileCu\.java</exclude-pattern>` trong `ruleset.xml` (file mới vẫn đỏ) · ArchUnit: `FreezingArchRule` → `capture_proof.py` đếm vi phạm toàn code mỗi wave, gate báo khi số đếm TĂNG (nợ không được phình). Trả xong file nào → gỡ khỏi exclude.
 
 > Gradle wrapper PHẢI commit: `gradle wrapper --gradle-version 8.7`
 
@@ -327,11 +278,11 @@ tasks.named('pmdTest') { enabled = false }
 >   api-docs.path: /v3/api-docs
 >   swagger-ui.path: /swagger-ui.html
 > ```
-> Production cân nhắc tắt `swagger-ui` qua profile.
+> **Production tắt** (`SECURITY.md`): `application-prod.yml` đặt `springdoc.api-docs.enabled: false` + `springdoc.swagger-ui.enabled: false` (hoặc để sau auth).
 
 ## 10. Spring Security — OAuth2 Resource Server
 
-> SecurityConfig đầy đủ (filterChain, JWT converter, TenantContextFilter, HMAC, SpEL sandbox) → xem `docs/SECURITY.md` + `stack-spring-boot §review` (baseline + forbidden patterns)
+> SecurityConfig (filterChain · JWT converter · tenant từ token) viết theo baseline `docs/SECURITY.md`; review theo `review-backend` Trục 2. JWT PHẢI kiểm chữ ký + `iss` + `aud` + hạn:
 
 Config `application.yml`:
 ```yaml
@@ -340,7 +291,9 @@ spring:
     oauth2:
       resourceserver:
         jwt:
+          issuer-uri: ${JWT_ISSUER_URI}      # kiểm iss
           jwk-set-uri: ${JWKS_URI}
+          audiences: ${JWT_AUDIENCE}         # kiểm aud
 ```
 
 ## 11. Dockerfile

@@ -102,7 +102,7 @@ public interface EventPublisher {
 }
 
 // impl
-@Service
+@Component                                          // hạ tầng → @Component (ArchUnit service_pkg: @Service chỉ ở service/)
 @RequiredArgsConstructor                            // KHÔNG viết constructor tay
 class KafkaEventPublisher implements EventPublisher {
     private final KafkaTemplate<String, Object> template;
@@ -119,16 +119,18 @@ class KafkaEventPublisher implements EventPublisher {
 
 ```java
 // PUBLISH AFTER-COMMIT: service phát domain event; chỉ gửi Kafka khi DB đã commit
+// service/impl/OrderCommandServiceImpl.java
 @Service
 @RequiredArgsConstructor
-class OrderCommandService {
+class OrderCommandServiceImpl implements OrderCommandService {
     private final OrderRepository repository;
     private final ApplicationEventPublisher domainEvents;   // Spring in-process
+    private final Clock clock;                              // đồng hồ tiêm được (CONVENTIONS §9)
     @Transactional
     public void create(CreateOrderCommand cmd) {
-        Order order = repository.save(Order.create(cmd));
+        OrderEntity order = repository.save(OrderEntity.create(cmd));
         domainEvents.publishEvent(new OrderCreatedEvent(
-            UUID.randomUUID().toString(), order.getId(), cmd.tenantId(), Instant.now()));
+            UUID.randomUUID().toString(), order.getId(), cmd.tenantId(), clock.instant()));
     }
 }
 
@@ -142,6 +144,7 @@ class OrderEventRelay {
     }
 }
 ```
+> `AFTER_COMMIT` **mất event** nếu tiến trình sập giữa commit và gửi. Event không được mất (tiền · trạng thái mà module/hệ khác dựa vào) → **outbox**: ghi bảng outbox CÙNG transaction nghiệp vụ, job gửi rồi đánh dấu đã gửi (consumer vẫn idempotent vì có thể gửi lặp).
 
 ## 4. Consumer — idempotent + manual ack
 

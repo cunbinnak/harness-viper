@@ -27,7 +27,7 @@ public class IntegrationClientProperties {
         private Duration readTimeout = Duration.ofSeconds(5);
         private int maxConnTotal = 100;
         private int maxConnPerRoute = 20;
-        private int maxRetries = 2;
+        private int maxRetries = 0;              // mặc định KHÔNG retry — chỉ bật cho client gọi thao tác idempotent (CONVENTIONS §9)
     }
 }
 ```
@@ -39,7 +39,7 @@ integration:
       base-url: ${PAYMENT_BASE_URL}
       connect-timeout: 2s
       read-timeout: 5s
-      max-retries: 2
+      max-retries: 0      # POST thanh toán không idempotent → không retry; client chỉ đọc (GET) mới đặt 1–2 kèm backoff
 ```
 
 ## 3. `@HttpExchange` interface (declarative)
@@ -122,12 +122,12 @@ public class ClientErrorHandler implements ResponseErrorHandler {
         if (status.is4xxClientError()) {
             throw new BusinessException(ExternalErrorCode.EXTERNAL_BAD_REQUEST);
         }
-        throw new BusinessException(ExternalErrorCode.EXTERNAL_SERVICE_ERROR);   // 5xx / timeout
+        throw new BusinessException(ExternalErrorCode.EXTERNAL_SERVICE_ERROR);   // 5xx — timeout KHÔNG tới đây (ném ResourceAccessException trước): bắt ở chỗ gọi client → cùng mã
     }
 }
 ```
-- 4xx → typed `BusinessException` (theo `ExternalErrorCode` enum); 5xx/timeout → `EXTERNAL_SERVICE_ERROR`.
-- KHÔNG return `null`; KHÔNG nuốt lỗi — log correlation + rethrow typed. Retry/fallback theo `maxRetries`.
+- 4xx → typed `BusinessException` (theo `ExternalErrorCode` enum); 5xx (handler) và timeout (`ResourceAccessException`, bắt ở chỗ gọi) → `EXTERNAL_SERVICE_ERROR`.
+- KHÔNG return `null`; KHÔNG nuốt lỗi — log correlation + rethrow typed. Retry: chỉ lỗi tạm (5xx · timeout) **và** chỉ thao tác idempotent, có backoff + trần (`CONVENTIONS §9`) — `maxRetries` > 0 chỉ đặt cho client như vậy.
 
 ## 6. Header propagation (từ security context / MDC)
 ```java

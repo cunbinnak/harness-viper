@@ -56,5 +56,5 @@
 - **Thời gian**: thời điểm lưu/truyền dạng UTC có múi giờ (không naive) · dữ liệu chỉ-ngày dùng kiểu ngày · múi giờ nghiệp vụ chỉ khi tính theo lịch/hiển thị · code nghiệp vụ nhận **đồng hồ tiêm được**, không gọi `now()` trần.
 - **Migration additive** — không sửa migration đã apply; `NOT NULL` mới rollout an toàn; index cho field join/filter/sort.
 - **Không N+1 / query không giới hạn** — list API phải **paginate**; lọc · sort (whitelist cột) · trang có trần đi qua **một khung tìm kiếm dùng lại** cho mọi danh sách, không viết riêng mỗi API.
-- **Không external chậm trong DB transaction**; publish event **SAU commit** (outbox), không trước.
+- **Không external chậm trong DB transaction**; publish event **SAU commit**, không trước — event không được mất (tiền · trạng thái nơi khác dựa vào) → **outbox** (ghi cùng transaction, job gửi).
 - **Phân loại hardcoded value**: constant · config/env · secret store · enum · i18n (bảng 4 loại + chỗ đặt: `stack-<tên> §3`). Secret: `SECURITY.md §1`, kể cả trong test.

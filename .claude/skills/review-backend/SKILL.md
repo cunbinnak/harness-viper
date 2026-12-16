@@ -1,6 +1,6 @@
 ---
 name: review-backend
-description: Checklist review kind=backend cho reviewer/bug-hunter ở /verify — soi code Java/Spring theo 7 trục (AC/BR · bảo mật 6 nhóm + OWASP · Forbidden patterns · giao dịch/hợp đồng/idempotency/persistence · kiến trúc · test · lệch thứ đã chốt). Mỗi mục có lệnh tìm và chỗ nhìn.
+description: Checklist review kind=backend cho reviewer/bug-hunter ở /verify — soi code backend (lệnh máy mẫu Java/Spring; stack khác thay theo `stack-<x> §review`) theo 7 trục (AC/BR · bảo mật 6 nhóm + OWASP · Forbidden patterns · giao dịch/hợp đồng/idempotency/persistence · kiến trúc · test · lệch thứ đã chốt). Mỗi mục có lệnh tìm và chỗ nhìn.
 ---
 
 # Review Backend
@@ -20,7 +20,7 @@ Chỉ đọc. Không hỏi user.
 | `docs/arch/{name}.md` §4 kiến trúc · §6 ca biên | trục 1, 5 |
 | `docs/arch/{name}.md §3 API` · data model · events · integrations trong `docs/arch/{name}.md` | trục 4 |
 | `docs/PERSONAS.md §2` (ma trận vai × hành động) | trục 2 |
-| skill `stack-spring-boot §review` — **ĐÃ nạp ở Bước 0 (định nghĩa agent), KHÔNG Read lại** | trục 3, 5 |
+| skill `stack-<x> §review` (stack của target) — **ĐÃ nạp ở Bước 0 (định nghĩa agent), KHÔNG Read lại** | trục 3, 5 |
 | `docs/DECISIONS.md` · `docs/adr/ADR-*.md` | trục 7 |
 | Wave ≥ 2: `docs/BACKWARD-COMPAT.md` §1 · `archive/wave-*/` | trục 4 |
 
@@ -62,7 +62,7 @@ grep -rhoE '"[A-Z][A-Z0-9_]+"\.equals\(\s*[a-zA-Z_][a-zA-Z0-9_.]*' --include=*.j
 # đặt sai package · sai tầng · *Impl thiếu interface · query ngoài repository · gọi chéo module: ArchUnit gác (`ref-backend-pattern §7.5`) — đọc kết quả `./gradlew test`, KHÔNG grep lại; `ArchitectureTest` thiếu rule của mô hình đã chốt = BLOCKER (Trục 5)
 grep -rhoE 'static final\s+\S+\s+\w+\s*=' --include=*.java src/main | sed -E 's/\s*=$//' | awk '{print $NF}' | sort | uniq -d
 # bỏ qua test (luật #6) — ra dòng = BLOCKER
-grep -nE '\|\| *true|-x +test|skipTests|ignoreFailures' Makefile build.gradle* 2>/dev/null
+grep -nE '\|\| *true|-x +test|skipTests|ignoreFailures *= *true' Makefile build.gradle* 2>/dev/null
 
 # ── quy ước Java (stack-spring-boot §3) ──
 # FQCN inline (MINOR) — mẫu CHUNG, không phụ thuộc gốc package của dự án (vn./com./io.…): chuỗi chữ thường có dấu chấm rồi tới Class viết hoa, bỏ dòng import/package/comment. Có PMD (ref-backend-config) → đọc báo cáo `UnnecessaryFullyQualifiedName` thay cho grep
@@ -94,6 +94,7 @@ for f in $(grep -rlE '@Scheduled|@Async|@KafkaListener|@TransactionalEventListen
 # ── bảo mật (docs/SECURITY.md) ──
 # JwtDecoder tự dựng không kiểm iss/aud (BLOCKER)
 grep -rlE "withJwkSetUri|withSecretKey|withPublicKey|withIssuerLocation" src/main | xargs -r grep -LE "setJwtValidator|createDefaultWithIssuer|JwtIssuerValidator|JwtAudienceValidator"
+grep -rl 'jwk-set-uri' src/main/resources | xargs -r grep -LE 'audiences'   # JWT khai bằng yml mà không kiểm aud (BLOCKER — ref-backend-config §10)
 # định danh người dùng theo claim đổi được — phải theo sub/oid (BLOCKER)
 grep -rnE 'getClaim(AsString)?\("(email|preferred_username|upn|name)"\)' --include=*.java src/main
 # secret có giá trị mặc định ngoài local/test (BLOCKER)
@@ -146,7 +147,7 @@ Map tay: có dòng `setX(getX())` / constructor record ở ngoài `mapper/` → 
 | Nhóm | Kiểm gì | Tìm ở đâu | Nặng |
 |---|---|---|---|
 | Secret | Không secret trong code / yml / test | Lệnh (a) dưới bảng | BLOCKER — `suggested fix` ghi **xoay key**, không chỉ xoá commit |
-| | Không log password/token/OTP/Authorization/PII/full body | `grep -rni -e "log\..*password" -e "log\..*token" -e "log\..*otp" -e "log\..*authorization" J` | token/password = BLOCKER · PII = MAJOR |
+| | Không log password/token/OTP/Authorization/PII/full body | Lệnh "log PII/token" ở khối bảo mật §3 Chạy máy + đọc log ở `GlobalExceptionHandler` / filter (full body) | token/password = BLOCKER · PII = MAJOR |
 | Đầu vào | DTO có Bean Validation, controller có `@Valid` | `grep -rn "@RequestBody" J` → dòng nào thiếu `@Valid` | MAJOR |
 | | Injection: không nối input vào JPQL/native; cột sort whitelist | `grep -rn -e createQuery -e createNativeQuery -e "nativeQuery = true" -e "Sort.by(" J` → tìm `+` ghép chuỗi, tên cột lấy từ request | BLOCKER |
 | | Mass assignment: không bind body vào `@Entity`; mapper request→entity không map `id`/`role`/`tenantId`/`status`/`price` | `grep -rnE "@RequestBody +\w+Entity" J` + đọc `*Mapper` | BLOCKER |
@@ -164,7 +165,7 @@ Map tay: có dòng `setX(getX())` / constructor record ở ngoài `mapper/` → 
 | | Rate limit: đăng nhập · đăng ký · quên mật khẩu · gửi OTP/email/SMS | `grep -rni -e login -e signin -e register -e signup -e otp -e forgot --include=*Controller.java src/main` → có rate limiter (theo ADR)? ADR không nói → MINOR "cần kiểm chứng" kèm cách kiểm | MAJOR |
 | Dữ liệu | Response không thừa field nhạy cảm (hash, cờ nội bộ, dữ liệu người khác) | Mở từng `*Response` so với `arch/{name}.md §3 API` | MAJOR |
 | | Chỉ thu dữ liệu AC cần; PII mã hoá at-rest khi arch/PRD NFR yêu cầu; chỉ qua TLS | Cột trong migration so với AC — cột cá nhân không AC nào dùng = finding | MINOR · thiếu mã hoá khi yêu cầu = MAJOR |
-| Phụ thuộc | Không lib có CVE nghiêm trọng; không thêm lib vì một hàm | Có plugin thì `./gradlew dependencyCheckAnalyze`; không có → đọc dependency mới trong `git diff <mốc>..HEAD -- build.gradle*` | MAJOR |
+| Phụ thuộc | Không lib có CVE nghiêm trọng; không thêm lib vì một hàm | Lệnh SCA ở khối bảo mật §3 Chạy máy (Python: `stack-python §review`); không chạy được → đọc dependency mới trong `git diff <mốc>..HEAD -- build.gradle*` | MAJOR |
 
 ```bash
 # (a) secret viết trần — giá trị mặc định dạng ${VAR:default} do lệnh secret ở §3 Chạy máy bắt
@@ -174,8 +175,8 @@ grep -rnE "(password|secret|api[_-]?key|token)\s*[:=]\s*[\"']?[A-Za-z0-9_/+=-]{8
 
 ### Trục 3 — Forbidden patterns
 
-Mở bảng `stack-spring-boot §review`, đi **TỪNG dòng** bảng. Mỗi dòng tìm được trong code → một
-finding: `description` mở bằng `[stack-spring-boot §review: <cột Cấm>]`, `hậu quả thật` lấy từ cột
+Mở bảng `stack-<x> §review`, đi **TỪNG dòng** bảng. Mỗi dòng tìm được trong code → một
+finding: `description` mở bằng `[stack-<x> §review: <cột Cấm>]`, `hậu quả thật` lấy từ cột
 `Hậu quả thật` (viết cụ thể cho chỗ này), `suggested fix` từ cột `Thay bằng`. Lệnh tìm cho các dòng chưa có ở trục 2:
 
 ```bash
@@ -242,7 +243,7 @@ ArchUnit gác layer/package/cycle (`gradle test` chạy nó). Bạn soi thứ n�
 | Hằng số đặt đúng chỗ theo bảng 4 loại ở `stack-spring-boot §3 Hằng số`: **(a)** tập giá trị đóng (role/status/type) khai `String` ở entity/principal/DTO, hoặc so literal thay enum — kể cả khi enum đã có mà không dùng (ghi finding ở **field gốc**, không liệt kê từng chỗ so) · **(b)** cùng một hằng số khai ở ≥ 2 class thay vì `constant/{Domain}Constants` · **(c)** tham số nghiệp vụ (số ngày, trần, giờ ca, ngưỡng, TTL) ghi cứng trong class thay vì yml. Hằng số nội bộ chỉ 1 class dùng (`Pattern`, magic byte, header cột export) = **đúng, KHÔNG ghi finding** | Khối "hằng số" ở §3 Chạy máy → mở từng tên trùng xem có cùng ý nghĩa · (c) đọc `static final` số/thời gian trong `service/`·`scheduler/`·`security/`, đối chiếu `DECISIONS` | (a) (b) (c) MAJOR (cùng mức dòng "Không hardcode URL/timeout…" Trục 4) |
 | **MapStruct là DEFAULT** (convention stack) — map tay CHỈ khi MapStruct **không biểu diễn nổi** (logic biến đổi/điều kiện/tính chéo field) + nêu lý do. Căn cứ = **bản chất, không đếm field**: map tay 1-1 thuần = finding→MapStruct; map tay có lý do = tha | Hai số đếm map tay ở §3 Chạy máy (`setX(getX())` + constructor record) → mở hàm xem là **gán 1-1 thuần** (→ finding) hay **có logic/điều kiện** MapStruct khó (→ tha) | MINOR (nêu "map tay 1-1 thuần, MapStruct làm được") |
 | Logging (`ref-backend-logging`): `@Slf4j`, JSON structured, MDC traceId/tenantId, mask PII, level đúng, log lỗi đủ ngữ cảnh, async/job có correlation | `grep -rn "MDC" J` | MAJOR |
-| Config (`ref-backend-config`): `application.yml` + `application-{dev,sit,prod}.yml`; Dockerfile multi-stage `bootJar` | `ls src/main/resources/application*.yml Dockerfile` | MAJOR |
+| Config: profile theo `ref-backend-config §2` (base + file mỗi môi trường TECHSTACK khai); Dockerfile multi-stage `bootJar` | `ls src/main/resources/application*.yml Dockerfile` | MAJOR |
 | Dễ bảo trì: method gọn, không lồng sâu, không nhân đôi logic nghiệp vụ, không dependency vô cớ | Ghi khi nêu được **chi phí bảo trì cụ thể** (người mới vấp thế nào) | MINOR |
 
 ### Trục 6 — Test
@@ -276,7 +277,7 @@ Trả finding về cho phiên chính — MAIN ghi vào `STATE.md §Findings`. M�
 [severity] file:dòng — [nguồn] hỏng thế nào → đề xuất
 ```
 
-- `[nguồn]`: `[FEAT-X AC-2]` · `[BR-...]` · `[Bảo mật: <nhóm>]` · `[stack-spring-boot Forbidden: <cột Cấm>]` · `[arch/{name}.md §6 <ca>]` · `[DECISIONS <ngày>]`.
+- `[nguồn]`: `[FEAT-X AC-2]` · `[BR-...]` · `[Bảo mật: <nhóm>]` · `[stack-<x> §review: <cột Cấm>]` · `[arch/{name}.md §6 <ca>]` · `[DECISIONS <ngày>]`.
 - **BLOCKER** — sai nghiệp vụ · lủng bảo mật/tenant · hỏng dữ liệu/transaction · phá hợp đồng không có yêu
   cầu · thiếu idempotency ở luồng tiền · secret · sửa migration đã chạy · query không giới hạn.
   **MAJOR** — nên sửa trước bàn giao. **MINOR** — không chặn. Không chắc thì ghi MINOR kèm "cần kiểm chứng: <cách>" — **trừ khi chạm tiền · quyền · dữ liệu người khác**: giữ MAJOR + `không chắc` → xác minh chéo (verify.md Bước 2b), KHÔNG hạ MINOR.

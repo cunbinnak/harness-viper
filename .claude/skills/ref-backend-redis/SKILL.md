@@ -7,7 +7,7 @@ description: Pattern Redis cho backend — config đầy đủ (Lettuce connecti
 # Reference: Backend Redis (Spring Data Redis)
 
 > **Load khi:** BUILD backend target dùng Redis (`build.md` Bước 3 nêu khi nào nạp).
-> **Quan hệ:** convention bắt buộc → `stack-spring-boot`; config nâng cao (cluster/sentinel) → `ref-backend-config`.
+> **Quan hệ:** convention bắt buộc → `stack-spring-boot`; cluster/sentinel: khung chưa có mẫu — theo tài liệu Spring Data Redis + ghi ADR.
 > **Nguyên tắc:** truy cập Redis qua **interface `RedisService`** + impl (`RedisServiceImpl`) ở `infrastructure/` (Layered) hoặc `adapter/out/cache` (Hexagonal). KHÔNG rải `RedisTemplate` trong service/controller.
 
 ## 1. Config — connection + serializer
@@ -54,9 +54,10 @@ class RedisConfig {
         ObjectMapper om = new ObjectMapper();
         om.registerModule(new JavaTimeModule());                       // Instant / LocalDateTime
         om.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-        om.activateDefaultTyping(                                       // lưu kèm @class -> đọc lại đúng kiểu
-            om.getPolymorphicTypeValidator(),
-            ObjectMapper.DefaultTyping.NON_FINAL, JsonTypeInfo.As.PROPERTY);
+        PolymorphicTypeValidator ptv = BasicPolymorphicTypeValidator.builder()   // CHỈ cho lớp của dự án + JDK — validator mặc định cho MỌI lớp = lỗ deserialization (review-backend Trục 2)
+            .allowIfSubType("com.{org}.").allowIfSubType("java.util.").allowIfSubType("java.time.")
+            .build();
+        om.activateDefaultTyping(ptv, ObjectMapper.DefaultTyping.NON_FINAL, JsonTypeInfo.As.PROPERTY);   // lưu kèm @class -> đọc lại đúng kiểu
         return om;
     }
 
@@ -135,7 +136,7 @@ public interface RedisService {
 ## 3. RedisServiceImpl — impl
 
 ```java
-@Service
+@Component                                                 // adapter hạ tầng ở infrastructure/ → @Component (ArchUnit service_pkg)
 @RequiredArgsConstructor                                   // KHÔNG viết constructor tay
 class RedisServiceImpl implements RedisService {
 
@@ -232,7 +233,7 @@ class RedisServiceImpl implements RedisService {
 }
 ```
 
-> Lock production-grade (auto-renew/lease) nên dùng **Redisson** `RLock`; `SET NX PX` ở trên đủ cho lock đơn giản — chi tiết Redisson → `ref-backend-config`.
+> Lock production-grade (auto-renew/lease) nên dùng **Redisson** `RLock`; `SET NX PX` ở trên đủ cho lock đơn giản — Redisson chỉ thêm khi ADR chọn (khung chưa có mẫu).
 
 ## 4. Key & TTL — lấy từ config
 - **TTL** khai ở `application.yml` (`app.cache.ttl.*`), đọc qua `ttlOf("order-detail")` — KHÔNG hardcode `Duration.ofMinutes(...)`.

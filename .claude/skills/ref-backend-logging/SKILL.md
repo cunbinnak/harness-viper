@@ -7,7 +7,7 @@ description: Pattern logging backend — config (JSON structured + level theo pr
 # Reference: Backend Logging
 
 > **Load khi:** BUILD backend target setup/chuẩn hóa logging (`build.md` Bước 3 nêu khi nào nạp).
-> **Quan hệ:** convention bắt buộc → `stack-spring-boot` (§Logging & security); observability/tracing nâng cao → `ref-backend-config`.
+> **Quan hệ:** convention bắt buộc → `stack-spring-boot §3`; observability → `ref-backend-config §7`.
 > **Nguyên tắc:** structured log (JSON) ở môi trường thật; correlation qua MDC (`traceId`); KHÔNG log dữ liệu nhạy cảm; log exception 1 chỗ với context.
 
 ## 1. Config — appender theo profile + level
@@ -66,7 +66,7 @@ class OrderServiceImpl implements OrderService {
 
 ## 3. MDC correlation (traceId / tenantId / userId)
 
-Một mã truy vết đi xuyên mọi service: header **`X-Request-ID`** (theo SDK `cec-core`) ↔ khoá MDC **`traceId`**. Nhận ở cửa vào, gửi kèm mọi lời gọi ra (HTTP — `ref-backend-restclient §6`; Kafka — `ref-backend-kafka §3/§4`), mang sang thread khác (`@Async`). Tên header/khoá MDC khai **một nơi** ở `constant/` — KHÔNG viết literal rải rác (lệch tên = truy vết đứt giữa hai service).
+Một mã truy vết đi xuyên mọi service: header **`X-Request-ID`** (theo SDK `cec-core`) ↔ khoá MDC **`traceId`**. Nhận ở cửa vào, gửi kèm mọi lời gọi ra (HTTP — `ref-backend-restclient §6`; Kafka — `ref-backend-kafka` §1 nhận · §3 gửi), mang sang thread khác (`@Async`). Tên header/khoá MDC khai **một nơi** ở `constant/` — KHÔNG viết literal rải rác (lệch tên = truy vết đứt giữa hai service).
 
 ```java
 // constant/HeaderConstants.java · constant/LogConstants.java — một giá trị, một nơi khai
@@ -120,7 +120,7 @@ class AsyncConfig {
 }
 ```
 - Sau khi resolve security context: `MDC.put(LogConstants.TENANT_ID, ..)`, `MDC.put(LogConstants.USER_ID, ..)`.
-- `@KafkaListener`: `traceId` lấy từ header `X-Request-ID` của record qua `RecordInterceptor` (`ref-backend-kafka §4`). `@Scheduled`: mỗi lượt chạy sinh `traceId` mới, clear ở `finally`.
+- `@KafkaListener`: `traceId` lấy từ header `X-Request-ID` của record qua `RecordInterceptor` (`ref-backend-kafka §1`). `@Scheduled`: mỗi lượt chạy sinh `traceId` mới, clear ở `finally`.
 - KHÔNG đưa IP client / thông tin request khác vào context khi chưa có yêu cầu (audit…) — giữ filter gọn.
 
 ## 4. Masking dữ liệu nhạy cảm

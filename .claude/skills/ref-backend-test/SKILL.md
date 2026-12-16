@@ -26,11 +26,16 @@ description: Pattern test cho MAIN viết ở BUILD — backend Java/Spring (uni
 ## 3. Thời gian — đồng hồ tiêm được (bắt buộc khi có hạn chót / kỳ / hết hạn)
 Code KHÔNG gọi `LocalDate.now()` / `Instant.now()` trần — inject `Clock`:
 ```java
+@ConfigurationProperties(prefix = "app.clock")
+record ClockProperties(String fixed) {}                                  // fixed chỉ đặt ở profile local
+
 @Configuration
+@EnableConfigurationProperties(ClockProperties.class)
 class ClockConfig {
-  @Bean Clock clock(@Value("${app.clock.fixed:}") String fixed) {        // fixed chỉ đặt ở profile local
+  @Bean Clock clock(ClockProperties props) {
     ZoneId vn = ZoneId.of("Asia/Ho_Chi_Minh");
-    return fixed.isBlank() ? Clock.system(vn) : Clock.fixed(OffsetDateTime.parse(fixed).toInstant(), vn);
+    String fixed = props.fixed();
+    return fixed == null || fixed.isBlank() ? Clock.system(vn) : Clock.fixed(OffsetDateTime.parse(fixed).toInstant(), vn);
   }
 }
 ```
@@ -46,7 +51,7 @@ class RemoteRequestServiceTest {
   Clock at(String vnTime) { return Clock.fixed(OffsetDateTime.parse(vnTime).toInstant(), ZoneId.of("Asia/Ho_Chi_Minh")); }
 
   @Test void chan_dang_ky_sau_han_chot() {
-    var svc = new RemoteRequestServiceImpl(repo, leaves, at("2026-10-15T17:00:01+07:00"));
+    RemoteRequestServiceImpl svc = new RemoteRequestServiceImpl(repo, leaves, at("2026-10-15T17:00:01+07:00"));
     assertThatThrownBy(() -> svc.register(EMP_A, LocalDate.parse("2026-10-16")))
         .isInstanceOf(BusinessException.class).extracting("code").isEqualTo(RemoteErrorCode.DEADLINE_PASSED);
     verify(repo, never()).save(any());                            // bị chặn → không ghi
