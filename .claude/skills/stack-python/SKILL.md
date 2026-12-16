@@ -25,6 +25,34 @@ BUILD target backend (scaffold/code) · VERIFY (reviewer/bug-hunter đọc **§r
                        #   + rules.py (luật thuần, không I/O) — CONVENTIONS §9 "Gốc theo nghiệp vụ"
   tests/unit/ · tests/integration/ · tests/conftest.py
   ```
+- **Test kiến trúc NGAY lúc scaffold** (`CONVENTIONS §9`) — `uv add --dev import-linter`, khai trong `pyproject.toml` (ruff `TID251` có sẵn):
+  ```toml
+  [tool.importlinter]
+  root_package = "<pkg>"
+  [[tool.importlinter.contracts]]          # chiều tầng trong mỗi module
+  name = "api → service → repository → models"
+  type = "layers"
+  containers = ["<pkg>.<domain1>", "<pkg>.<domain2>"]   # mọi module nghiệp vụ
+  layers = ["(api)", "(service)", "(repository)", "(models)"]
+  [[tool.importlinter.contracts]]          # gọi chéo module chỉ qua public.py
+  name = "module độc lập — chéo qua <module>.public"
+  type = "independence"
+  modules = ["<pkg>.<domain1>", "<pkg>.<domain2>"]
+  ignore_imports = ["<pkg>.** -> <pkg>.*.public"]
+  unmatched_ignore_imports_alerting = "none"
+  [tool.ruff.lint.flake8-tidy-imports.banned-api]   # query chỉ ở repository
+  "sqlalchemy.select".msg = "query chỉ ở repository"
+  "sqlalchemy.update".msg = "query chỉ ở repository"
+  "sqlalchemy.delete".msg = "query chỉ ở repository"
+  "sqlalchemy.text".msg = "query chỉ ở repository"
+  [tool.ruff.lint.per-file-ignores]        # nơi được dùng: repository · DDL trong models · migration · health DB · test
+  "**/repository.py" = ["TID251"]
+  "**/models.py" = ["TID251"]
+  "**/migrations/**" = ["TID251"]
+  "**/common/db.py" = ["TID251"]
+  "tests/**" = ["TID251"]
+  ```
+  Thêm `TID` vào `[tool.ruff.lint] select`. Module mới → thêm vào `containers` + `modules`. Dự án đang chạy đỏ hàng loạt → import cũ vào `ignore_imports` / file cũ vào `per-file-ignores` + `DECISIONS` (mốc nền), import mới vẫn đỏ.
 - **Migration Alembic + health NGAY lúc scaffold**: `/health/live` (sống) · `/health/ready` (`SELECT 1`), trả envelope.
 - **Dockerfile multi-stage**: stage build `uv sync --frozen --no-dev --no-install-project` TRƯỚC khi COPY `src/` (cache lớp) → stage chạy `python:<ver>-slim`, user không phải root, **`EXPOSE <port>`** (`qa_iso` lấy cổng từ đây), CMD uvicorn `--factory`.
 - **Healthcheck compose không dùng `curl`** (image slim không có): `["CMD","python","-c","import urllib.request,sys; sys.exit(urllib.request.urlopen('http://localhost:<port>/health/ready').status!=200)"]`.
@@ -41,7 +69,7 @@ BUILD target backend (scaffold/code) · VERIFY (reviewer/bug-hunter đọc **§r
 - **Thời gian**: datetime **aware UTC** (không naive) · múi giờ nghiệp vụ bằng `zoneinfo.ZoneInfo` + dependency `tzdata` (Windows không có dữ liệu múi giờ) · SQLite không giữ tz → `TypeDecorator` UTC. **Đồng hồ tiêm được**: code nghiệp vụ nhận `Clock` (không gọi `datetime.now()` trần); `Clock` đọc `APP_CLOCK_FIXED` **chỉ khi `APP_ENV=local`** (QC test hạn chót bằng `qa_iso --mode frozen` — mẫu ở `ref-python-test §3`).
 - **Async**: chọn MỘT kiểu theo ADR (sync hoặc async toàn tuyến) · trong `async def` KHÔNG gọi I/O chặn (`requests`, driver sync, `time.sleep`) — dùng client async hoặc `run_in_threadpool`.
 - **Mở rộng & hệ ngoài** (`CONVENTIONS §9` dấu hiệu thiết kế lệch): dispatch theo loại → `dict[StrEnum, handler]`, không chuỗi `if typ == "…"` · hệ ngoài (HTTP · subprocess · SDK LLM) → `Protocol` + adapter, tiêm qua `create_app(**deps)` như `Clock` — service không `import httpx` / `subprocess` trực tiếp.
-- **Pattern chung → Python** (`CONVENTIONS §9`): **chéo module** → module đưa ra `public.py` (`Protocol` + DTO) cho module khác; module khác chỉ import `<module>.public`, không import `service` / `repository` / `models` của nhau · **chuyển trạng thái** → `rules.py` khai `_ALLOWED: dict[Status, frozenset[Status]]` + `ensure_transition(src, dst)` raise `BusinessError(ErrorCode.INVALID_TRANSITION)` · **khoá lạc quan** → `version: Mapped[int]` + `__mapper_args__ = {"version_id_col": version}`, `StaleDataError` → handler tập trung trả 409 · **trừ số lượng** → `update(...).where(T.balance >= x).values(balance=T.balance - x)`, `rowcount == 0` → `BusinessError` · **tìm kiếm** → `common/paging.py`: `PageQuery` (pydantic: `page` · `size ≤ 100` · `sort` theo whitelist) + `paginate(stmt, q, sortable)` trả `PageResponse` — mọi list API dùng chung · **retry** → trong adapter, chỉ `httpx.TransportError` / timeout / 5xx, backoff + trần (`tenacity` chỉ khi TECHSTACK có).
+- **Pattern chung → Python** (`CONVENTIONS §9`): **chéo module** → module đưa ra `public.py` (`Protocol` + DTO) cho module khác; module khác chỉ import `<module>.public`, không import `service` / `repository` / `models` của nhau (gác bằng contract `independence` — §2) · **chuyển trạng thái** → `rules.py` khai `_ALLOWED: dict[Status, frozenset[Status]]` + `ensure_transition(src, dst)` raise `BusinessError(ErrorCode.INVALID_TRANSITION)` · **khoá lạc quan** → `version: Mapped[int]` + `__mapper_args__ = {"version_id_col": version}`, `StaleDataError` → handler tập trung trả 409 · **trừ số lượng** → `update(...).where(T.balance >= x).values(balance=T.balance - x)`, `rowcount == 0` → `BusinessError` · **tìm kiếm** → `common/paging.py`: `PageQuery` (pydantic: `page` · `size ≤ 100` · `sort` theo whitelist) + `paginate(stmt, q, sortable)` trả `PageResponse` — mọi list API dùng chung · **retry** → trong adapter, chỉ `httpx.TransportError` / timeout / 5xx, backoff + trần (`tenacity` chỉ khi TECHSTACK có).
 - **Idempotency**: webhook · callback · job · POST mà ADR đòi `Idempotency-Key` → bảng khoá + kiểm trước khi ghi, trả lại kết quả cũ khi lặp.
 - **Logging**: JSON thật (formatter `json.dumps`, không ghép chuỗi giả JSON) · middleware `X-Request-ID` → `contextvars` → mọi dòng log mang `requestId` · không log secret/token/PII/full body.
 - **Chất lượng**: `ruff check` + `ruff format --check` + type-check (mypy/pyright theo TECHSTACK) nằm trong `make check` — đỏ = chưa xong.
@@ -49,7 +77,7 @@ BUILD target backend (scaffold/code) · VERIFY (reviewer/bug-hunter đọc **§r
 ## §4 make (điền thân vào `services/boundaries/<name>/Makefile` — root Makefile dispatch tới)
 ```
 dev     : uv run uvicorn <pkg>.main:create_app --factory --reload --port <port>
-check   : uv sync --frozen && uv run ruff check && uv run ruff format --check && uv run mypy src && uv run pytest --cov=<pkg> --cov-fail-under=80
+check   : uv sync --frozen && uv run ruff check && uv run ruff format --check && uv run lint-imports && uv run mypy src && uv run pytest --cov=<pkg> --cov-fail-under=80
 test    : uv run pytest
 migrate : uv run alembic upgrade head
 ```

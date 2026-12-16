@@ -10,7 +10,7 @@ description: Cấu trúc backend boundary — DEFAULT Layered (classic Spring 3-
 > **Load khi:** BUILD backend target — scaffold cấu trúc boundary (`build.md` Bước 3 nêu khi nào nạp).
 > **Quan hệ:** `stack-spring-boot` là convention bắt buộc và trỏ sang file này cho cấu trúc; file này KHÔNG lặp lại rule, chỉ mô tả nơi đặt từng artifact (thuật ngữ khớp phần Layering trong `stack-spring-boot` §3).
 > **Tách bạch:** cấu trúc = file này · config chi tiết (application.yml, security, kafka…) = `ref-backend-config`.
-> **Tuning:** mô hình + layer/package của boundary **đã chốt ở `docs/arch/{name}.md`** (theo ADR backend-architecture). File này KHÔNG quyết lại — chỉ cung cấp layout chuẩn cho mô hình mà arch doc đã chốt. Cây thư mục dưới là **nguồn DUY NHẤT** cho cấu trúc (stack-spring-boot §2 trỏ về đây). Package tùy chọn **được phép** — chỉ thêm khi boundary cần: `event/` · `scheduler/` · `util/` · `security/` (filter / resolver / actor provider của Spring Security) · `infrastructure/` (adapter hạ tầng: cache · storage · mail · client ngoài — `ref-backend-redis`) · `spi/` (chỉ ở module `shared`: interface công khai cho module khác gọi — CONVENTIONS §9 "Gọi chéo module"). **Tên ngoài danh sách = package tự đặt** (review-backend 5.0 = BLOCKER) — cần thêm thì ghi ADR. **Modular monolith** (nhiều module trong 1 boundary, kể cả `shared`/`common`): MỖI module là một cây Layered như dưới; KHÔNG gom entity + repository + service + enum theo tính năng vào một package con (vd `shared/audit/`).
+> **Tuning:** mô hình + layer/package của boundary **đã chốt ở `docs/arch/{name}.md`** (theo ADR backend-architecture). File này KHÔNG quyết lại — chỉ cung cấp layout chuẩn cho mô hình mà arch doc đã chốt. Cây thư mục dưới là **nguồn DUY NHẤT** cho cấu trúc (stack-spring-boot §2 trỏ về đây). Package tùy chọn **được phép** — chỉ thêm khi boundary cần: `event/` · `scheduler/` · `util/` · `security/` (filter / resolver / actor provider của Spring Security) · `infrastructure/` (adapter hạ tầng: cache · storage · mail · client ngoài — `ref-backend-redis`) · `api/` (cửa công khai của module cho module khác gọi: interface + DTO — KHÁC `controller/`) · `spi/` (chỉ ở module `shared`: interface đảo chiều phụ thuộc) — CONVENTIONS §9 "Gọi chéo module". **Tên ngoài danh sách = package tự đặt** (review-backend 5.0 = BLOCKER) — cần thêm thì ghi ADR. **Modular monolith** (nhiều module trong 1 boundary, kể cả `shared`/`common`): MỖI module là một cây Layered như dưới; KHÔNG gom entity + repository + service + enum theo tính năng vào một package con (vd `shared/audit/`).
 > **Cache/Redis:** có ref skill riêng (pattern interface + impl adapter), KHÔNG mô tả ở file này.
 
 ## 1. Chọn mô hình — **DEFAULT = Layered**
@@ -510,6 +510,10 @@ class ArchitectureTest {
       .should().resideInAPackage("..service.impl..").andShould().implement(JavaClass.Predicates.resideInAPackage("..service.."));
   // không cycle giữa slice
   @ArchTest static final ArchRule no_cycles = slices().matching("com.{org}.{boundary}.(*)..").should().beFreeOfCycles();
+  // modular monolith: module chỉ gặp nhau qua api/ · event/ · shared (CONVENTIONS §9 "Gọi chéo module") — MỘT rule cho mọi module
+  @ArchTest static final ArchRule modules_via_api = slices().matching("com.{org}.{boundary}.(*)..").should().notDependOnEachOther()
+      .ignoreDependency(JavaClass.Predicates.resideInAnyPackage("..seed..", "..config.."), DescribedPredicate.alwaysTrue())   // bộ nạp seed / nơi ráp bean
+      .ignoreDependency(DescribedPredicate.alwaysTrue(), JavaClass.Predicates.resideInAnyPackage("..api..", "..event..", "com.{org}.{boundary}.shared.."));
 }
 ```
 
@@ -522,7 +526,7 @@ class ArchitectureTest {
       .adapter("web", "..adapter.in.web..").adapter("persistence", "..adapter.out.persistence..");
 ```
 
-> Rule phải khớp CHÍNH XÁC layout §2/§3 + stack-spring-boot (kẻo false-positive). **Scaffold PHẢI có đủ 7 rule Layered trên** (layered · ctrl_no_repo · entity_pkg · scheduler_pkg · repo_pkg · enum_pkg · service_iface + no_cycles) — thiếu rule = review-backend Trục 5 "ArchitectureTest khớp layout" BLOCKER. Modular monolith: `@AnalyzeClasses` gốc boundary, rule dùng `..xxx..` nên áp mọi module. **Dự án đang chạy mà thêm rule làm đỏ hàng loạt** → không tắt rule: ghi `DECISIONS` (baseline + wave trả nợ), dùng `FreezingArchRule.freeze(rule)` cho vi phạm cũ (vi phạm MỚI vẫn đỏ). Thêm rule khi boundary có pattern riêng (event handler, scheduler). ArchUnit chỉ cover **intra-boundary**; cross-boundary FK/import giữ ở review + contract-graph.
+> Rule phải khớp CHÍNH XÁC layout §2/§3 + stack-spring-boot (kẻo false-positive). **Scaffold PHẢI có đủ rule Layered trên** (layered · ctrl_no_repo · entity_pkg · scheduler_pkg · repo_pkg · enum_pkg · service_iface · no_cycles · `modules_via_api` khi boundary có ≥ 2 module) — thiếu rule = review-backend Trục 5 "ArchitectureTest khớp layout" BLOCKER. Modular monolith: `@AnalyzeClasses` gốc boundary, rule dùng `..xxx..` nên áp mọi module. **Dự án đang chạy mà thêm rule làm đỏ hàng loạt** → không tắt rule: ghi `DECISIONS` (baseline + wave trả nợ), dùng `FreezingArchRule.freeze(rule)` cho vi phạm cũ (vi phạm MỚI vẫn đỏ). Thêm rule khi boundary có pattern riêng (event handler, scheduler). ArchUnit chỉ cover **intra-boundary**; cross-boundary FK/import giữ ở review + contract-graph.
 
 ## 8. Done
 - Cấu trúc khớp mô hình chốt trong ADR backend-architecture + `docs/arch/{name}.md`.
