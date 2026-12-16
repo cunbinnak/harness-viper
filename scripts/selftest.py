@@ -166,6 +166,7 @@ def main() -> int:
     check(gq.verdict("test-writer", str(ROOT / "services" / "web" / "x" / "a.test.ts")) is not None, "guard_qa: test-writer ghi vào services/ → chặn")
     check(gq.verdict("test-writer", str(ROOT / "tracking" / "wave-1" / "test-cases.md")) is None, "guard_qa: test-writer ghi test-cases.md → cho qua")
     check(gq.verdict("test-writer", str(ROOT / "tracking" / "wave-1" / "qa" / "run.mjs")) is not None, "guard_qa: script .mjs trong tracking/ → chặn")
+    check(gq.verdict("test-writer", str(ROOT / "tracking" / "wave-1" / "qa-scripts" / "tc-01.sh")) is None, "guard_qa: script chạy TC ở qa-scripts/ → cho qua")
     check(gq.verdict("test-writer", str(Path(tempfile.gettempdir()) / "run.mjs")) is None, "guard_qa: file tạm ngoài repo → cho qua")
     check(gq.verdict("reviewer", str(ROOT / "services" / "a.ts")) is None, "guard_qa: chỉ soi test-writer (agent khác đã bị chặn Write/Edit ở frontmatter)")
     tcf = str(ROOT / "tracking" / "wave-2" / "test-cases.md")

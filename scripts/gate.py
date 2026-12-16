@@ -902,7 +902,7 @@ def gate_verify(r: Report) -> None:
     _check_convention_debt(r, wave)
     extra = tracking_extras(wave)
     r.check(not extra, f"tracking/wave-{wave}/ chỉ có 3 file (luật #9: test-cases.md · fidelity.md · proof.json)"
-            + (f" — THỪA: {', '.join(extra[:5])} (script/ảnh/log là file tạm → để NGOÀI repo, dọn đi)" if extra else ""))
+            + (f" — THỪA: {', '.join(extra[:5])} (script chạy TC ở qa-scripts/ → xoá khi kết luận QC · ảnh/log/file tạm khác → để NGOÀI repo)" if extra else ""))
     # hết 3 lượt sửa (verify.md Bước 5): dòng còn mở được chuyển `→ backlog wave N+1` — chỉ nhận khi §Findings đã ghi tới lượt 3
     k = tw_round(rows)   # lượt test-writer ĐÃ chạy lại — gộp 2 lượt vào 1 lần chạy thì chỉ tính 1
     rounds = [k] if k else []

@@ -21,6 +21,7 @@ deployment/**/.env
 playwright-report/
 .playwright-mcp/
 test-results/
+**/qa-scripts/
 *-trace.zip
 
 # --- IDE / OS ---
