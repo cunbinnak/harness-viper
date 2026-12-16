@@ -134,7 +134,7 @@ src/test/java/.../{name}/       # unit/ · integration/ · architecture/Architec
 | `adapter/out/persistence` · `out/client` · `out/messaging` | Outbound adapter: impl outbound port (DB / HTTP / Kafka producer). |
 
 ## 5. Interface + impl
-- **Service / use case**: interface + impl tách riêng; caller phụ thuộc interface.
+- **Service / use case**: interface + impl tách riêng; caller phụ thuộc interface. Một resource gánh nhiều nhóm use case → nhiều cặp interface + impl trong `service/` theo nhóm (`{Resource}CommandService` · `{Resource}QueryService` · `{Resource}LifecycleService`…) + luật thuần ở `{Resource}Rules` — CONVENTIONS §9 "Gốc theo nghiệp vụ".
   - Layered: `service/{Resource}Service` + `service/impl/{Resource}ServiceImpl`.
   - Hexagonal: inbound port `application/port/in/{X}UseCase` impl ở `application/service/{X}Service`.
 - **Repository**:

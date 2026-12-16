@@ -44,6 +44,7 @@
 
 ## §9 Backend (mọi stack backend — Java/Go/Python…)
 > Nguyên tắc backend-universal (không phụ thuộc ngôn ngữ). **Chi tiết + lệnh soi ở `review-backend` Trục 4**; idiom stack ở `stack-<tên>`.
+- **Gốc theo nghiệp vụ, bên trong theo tầng**: boundary chia module theo nghiệp vụ, mỗi module giữ đủ tầng (API → service → repository). Service gánh nhiều lý do để sửa → **tách theo nhóm use case** thành nhiều service cùng tầng (vd ghi `EmployeeCommandService` · đọc `EmployeeQueryService` · vòng đời `LeaveLifecycleService`) — không tách theo kỹ thuật (`helpers` / `utils` / `service2`); service con nhận nhau qua constructor, không vòng. Luật nghiệp vụ thuần dùng chung nhiều use case (chuyển trạng thái · tính hạn · điều kiện) → một chỗ ở domain (`RequestRules` / method của entity), không chép lặp trong từng service.
 - **Truy vấn dữ liệu người dùng kèm chủ sở hữu/tenant** — không `findById` trần (`SECURITY.md §3`).
 - **Migration additive** — không sửa migration đã apply; `NOT NULL` mới rollout an toàn; index cho field join/filter/sort.
 - **Không N+1 / query không giới hạn** — list API phải **paginate**.

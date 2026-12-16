@@ -21,6 +21,8 @@ BUILD target backend (scaffold/code) · VERIFY (reviewer/bug-hunter đọc **§r
     common/            # db.py (engine/session) · envelope.py · errors.py (ErrorCode StrEnum + BusinessError + handler) · clock.py · logging.py
     migrations/        # Alembic (env.py + versions/)
     <domain>/          # api.py (router) · schemas.py (pydantic DTO) · service.py · repository.py · models.py (ORM)
+                       #   service.py gánh nhiều nhóm use case → service/ nhiều file theo nhóm (lifecycle.py · approval.py · queries.py…)
+                       #   + rules.py (luật thuần, không I/O) — CONVENTIONS §9 "Gốc theo nghiệp vụ"
   tests/unit/ · tests/integration/ · tests/conftest.py
   ```
 - **Migration Alembic + health NGAY lúc scaffold**: `/health/live` (sống) · `/health/ready` (`SELECT 1`), trả envelope.
