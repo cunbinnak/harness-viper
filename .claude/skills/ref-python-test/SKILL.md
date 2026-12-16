@@ -67,7 +67,7 @@ def client(db_url, tmp_path):
 - Idempotency: gửi cùng `Idempotency-Key` 2 lần → 1 bản ghi, response lần 2 giống lần 1.
 
 ## 5. Coverage + chạy
-`uv run pytest --cov=<pkg> --cov-fail-under=80` nằm trong `make check`. Coverage là sàn, không phải mục tiêu: test chỉ để tăng % (assert rỗng, gọi hàm không kiểm kết quả) = cấm.
+Ngưỡng coverage nằm trong `make check` (`stack-python §4`). Coverage là sàn, không phải mục tiêu: test chỉ để tăng % (assert rỗng, gọi hàm không kiểm kết quả) = cấm.
 
 ## 6. Cấm
-SQLite/DB nhúng khi production là Postgres · mock repository/service nội bộ trong integration · `time.sleep` (dùng chờ có điều kiện) · `datetime.now()` trong code nghiệp vụ · test phụ thuộc thứ tự · `@pytest.mark.skip` không lý do · sửa test cho xanh khi code sai.
+Mock repository/service nội bộ trong integration · `time.sleep` (dùng chờ có điều kiện) · test phụ thuộc thứ tự · `@pytest.mark.skip` không lý do · sửa test cho xanh khi code sai.

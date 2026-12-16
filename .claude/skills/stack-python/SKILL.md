@@ -18,9 +18,12 @@ BUILD target backend (scaffold/code) · VERIFY (reviewer/bug-hunter đọc **§r
   src/<pkg>/
     main.py            # create_app(settings=None, **deps) — factory, test tiêm phụ thuộc giả qua tham số
     config.py          # Settings đọc env (một chỗ)
-    common/            # db.py (engine/session) · envelope.py · errors.py (ErrorCode StrEnum + BusinessError + handler) · clock.py · logging.py
+    common/            # db.py (engine/session + health `SELECT 1`) · envelope.py · errors.py (ErrorCode StrEnum + BusinessError + handler) · clock.py · logging.py
+                       #   · paging.py (PageQuery + paginate) · spi.py (Protocol đảo chiều phụ thuộc giữa module — khi cần)
+    adapters/          # client hệ ngoài (HTTP · subprocess · SDK) cài Protocol của nơi dùng, tiêm qua create_app(**deps)
     migrations/        # Alembic (env.py + versions/)
     <domain>/          # api.py (router) · schemas.py (pydantic DTO) · service.py · repository.py · models.py (ORM)
+                       #   · public.py (cửa công khai cho module khác: Protocol + DTO — khi có module khác gọi)
                        #   service.py gánh nhiều nhóm use case → service/ nhiều file theo nhóm (lifecycle.py · approval.py · queries.py…)
                        #   + rules.py (luật thuần, không I/O) — CONVENTIONS §9 "Gốc theo nghiệp vụ"
   tests/unit/ · tests/integration/ · tests/conftest.py
@@ -52,7 +55,7 @@ BUILD target backend (scaffold/code) · VERIFY (reviewer/bug-hunter đọc **§r
   "**/common/db.py" = ["TID251"]
   "tests/**" = ["TID251"]
   ```
-  Thêm `TID` vào `[tool.ruff.lint] select`. Module mới → thêm vào `containers` + `modules`. Dự án đang chạy đỏ hàng loạt → import cũ vào `ignore_imports` / file cũ vào `per-file-ignores` + `DECISIONS` (mốc nền), import mới vẫn đỏ.
+  Bật bằng `extend-select = ["TID"]` (không ghi đè bộ luật mặc định). Module mới → thêm vào `containers` + `modules`. Dự án đang chạy đỏ hàng loạt (`CONVENTIONS §9`): chỗ bỏ qua là `ignore_imports` / `per-file-ignores`.
 - **Migration Alembic + health NGAY lúc scaffold**: `/health/live` (sống) · `/health/ready` (`SELECT 1`), trả envelope.
 - **Dockerfile multi-stage**: stage build `uv sync --frozen --no-dev --no-install-project` TRƯỚC khi COPY `src/` (cache lớp) → stage chạy `python:<ver>-slim`, user không phải root, **`EXPOSE <port>`** (`qa_iso` lấy cổng từ đây), CMD uvicorn `--factory`.
 - **Healthcheck compose không dùng `curl`** (image slim không có): `["CMD","python","-c","import urllib.request,sys; sys.exit(urllib.request.urlopen('http://localhost:<port>/health/ready').status!=200)"]`.
@@ -61,18 +64,17 @@ BUILD target backend (scaffold/code) · VERIFY (reviewer/bug-hunter đọc **§r
 ## §3 Convention (Python — bắt buộc)
 - **Tầng**: `api.py` (nhận DTO, validate, gọi service — KHÔNG chạm session/ORM) → `service.py` (nghiệp vụ, transaction, publish) → `repository.py` (**nơi DUY NHẤT** gọi `select()` / `session.execute` / SQL). Service không viết query; repository không chứa luật nghiệp vụ.
 - **DTO**: pydantic ở `schemas.py`; JSON theo `CONVENTIONS §3` (camelCase qua `alias_generator`, `populate_by_name`). **KHÔNG trả ORM model** ra response, không nhận ORM model làm request. `response_model` khai rõ kiểu.
-- **Envelope + lỗi** (`CONVENTIONS §3–4`): `ErrorCode(StrEnum)` theo domain · `BusinessError(code, http_status)` raise ở service · **handler tập trung** ở `common/errors.py` (gồm `RequestValidationError` → `fieldErrors`) — KHÔNG `HTTPException` rải trong service, KHÔNG try/except trong router để tự dựng lỗi.
+- **Envelope + lỗi** (`CONVENTIONS §3–4`): `ErrorCode(StrEnum)` theo domain · `BusinessError(code, http_status)` raise ở service · **handler tập trung** ở `common/errors.py` (gồm `RequestValidationError` → `additionalData: [{field, code}]`) — KHÔNG `HTTPException` rải trong service, KHÔNG try/except trong router để tự dựng lỗi.
 - **Hằng số**: tập đóng (role · status · type) → `StrEnum`, so bằng enum không bằng chuỗi · tham số nghiệp vụ/vận hành (TTL, hạn mức, giờ ca) → `Settings` (default ở một chỗ) · hằng nội bộ một module → `_TEN_HANG` đầu file.
 - **Config + secret**: `Settings` đọc `os.environ` một lần (pydantic-settings nếu TECHSTACK có) · secret qua env hoặc `*_FILE` (Docker secrets) · **tên biến khớp đúng** `TECHSTACK §3` = compose = `.env.example` = `Settings` (lệch tên = container nhận rỗng). Profile qua `APP_ENV`, **không default `local`** (SECURITY §4).
-- **DB / transaction**: SQLAlchemy 2 style `select()` · session theo request (dependency) · transaction mở/đóng ở **service** · **không gọi HTTP/hệ ngoài chậm trong transaction** · publish/ghi cache **sau commit**. Danh sách: lọc · phân trang · sort **ở DB** (sort whitelist, size ≤ 100), không `.all()` rồi lọc bằng list comprehension.
-- **Migration**: Alembic, chạy qua `make migrate` (hoặc lifespan nếu ADR chọn) · autogenerate xong **đọc lại** revision · additive, **không sửa revision đã chạy** wave trước · SQLite → `render_as_batch=True`.
+- **DB / transaction**: SQLAlchemy 2 style `select()` · session theo request (dependency) · transaction mở/đóng ở **service** (luật transaction + danh sách: `CONVENTIONS §9`) · danh sách qua `PageQuery` + `paginate` (`common/paging.py`), không `.all()` rồi lọc bằng list comprehension.
+- **Migration**: Alembic, chạy qua `make migrate` (hoặc lifespan nếu ADR chọn) · autogenerate xong **đọc lại** revision (luật additive: `CONVENTIONS §9`) · SQLite → `render_as_batch=True`.
 - **Thời gian**: datetime **aware UTC** (không naive) · múi giờ nghiệp vụ bằng `zoneinfo.ZoneInfo` + dependency `tzdata` (Windows không có dữ liệu múi giờ) · SQLite không giữ tz → `TypeDecorator` UTC. **Đồng hồ tiêm được**: code nghiệp vụ nhận `Clock` (không gọi `datetime.now()` trần); `Clock` đọc `APP_CLOCK_FIXED` **chỉ khi `APP_ENV=local`** (QC test hạn chót bằng `qa_iso --mode frozen` — mẫu ở `ref-python-test §3`).
 - **Async**: chọn MỘT kiểu theo ADR (sync hoặc async toàn tuyến) · trong `async def` KHÔNG gọi I/O chặn (`requests`, driver sync, `time.sleep`) — dùng client async hoặc `run_in_threadpool`.
-- **Mở rộng & hệ ngoài** (`CONVENTIONS §9` dấu hiệu thiết kế lệch): dispatch theo loại → `dict[StrEnum, handler]`, không chuỗi `if typ == "…"` · hệ ngoài (HTTP · subprocess · SDK LLM) → `Protocol` + adapter, tiêm qua `create_app(**deps)` như `Clock` — service không `import httpx` / `subprocess` trực tiếp.
+- **Mở rộng & hệ ngoài** (`CONVENTIONS §9` dấu hiệu thiết kế lệch): dispatch theo loại → `dict[StrEnum, handler]`, không chuỗi `if typ == "…"` · hệ ngoài (HTTP · subprocess · SDK LLM) → `Protocol` + adapter ở `adapters/`, tiêm qua `create_app(**deps)` như `Clock` — service không `import httpx` / `subprocess` trực tiếp.
 - **Pattern chung → Python** (`CONVENTIONS §9`): **chéo module** → module đưa ra `public.py` (`Protocol` + DTO) cho module khác; module khác chỉ import `<module>.public`, không import `service` / `repository` / `models` của nhau (gác bằng contract `independence` — §2) · **chuyển trạng thái** → `rules.py` khai `_ALLOWED: dict[Status, frozenset[Status]]` + `ensure_transition(src, dst)` raise `BusinessError(ErrorCode.INVALID_TRANSITION)` · **khoá lạc quan** → `version: Mapped[int]` + `__mapper_args__ = {"version_id_col": version}`, `StaleDataError` → handler tập trung trả 409 · **trừ số lượng** → `update(...).where(T.balance >= x).values(balance=T.balance - x)`, `rowcount == 0` → `BusinessError` · **tìm kiếm** → `common/paging.py`: `PageQuery` (pydantic: `page` · `size ≤ 100` · `sort` theo whitelist) + `paginate(stmt, q, sortable)` trả `PageResponse` — mọi list API dùng chung · **retry** → trong adapter, chỉ `httpx.TransportError` / timeout / 5xx, backoff + trần (`tenacity` chỉ khi TECHSTACK có).
 - **Idempotency**: webhook · callback · job · POST mà ADR đòi `Idempotency-Key` → bảng khoá + kiểm trước khi ghi, trả lại kết quả cũ khi lặp.
-- **Logging**: JSON thật (formatter `json.dumps`, không ghép chuỗi giả JSON) · middleware `X-Request-ID` → `contextvars` → mọi dòng log mang `requestId` · không log secret/token/PII/full body.
-- **Chất lượng**: `ruff check` + `ruff format --check` + type-check (mypy/pyright theo TECHSTACK) nằm trong `make check` — đỏ = chưa xong.
+- **Logging**: JSON thật (formatter `json.dumps`, không ghép chuỗi giả JSON) · middleware `X-Request-ID` → `contextvars` → mọi dòng log mang `traceId` (`CONVENTIONS §3`) · không log secret/token/PII/full body.
 
 ## §4 make (điền thân vào `services/boundaries/<name>/Makefile` — root Makefile dispatch tới)
 ```
@@ -87,7 +89,7 @@ migrate : uv run alembic upgrade head
 `ZoneInfoNotFoundError` → thêm `tzdata` · subprocess in tiếng Việt `UnicodeEncodeError: 'charmap'` → `PYTHONUTF8=1` / `sys.stdout.reconfigure(encoding="utf-8")` · module `pwd`, `os.chmod 600`, `getpass.getuser()` hỏng/khác trên Windows → bọc hoặc tránh trong code chạy cả hai nơi · đường dẫn có dấu cách + tiếng Việt → `pathlib`, không ghép chuỗi.
 
 ## §review  (reviewer/bug-hunter soi TỪNG DÒNG — forbidden patterns Python)
-Lệnh soi nhanh (`P=src/<pkg>`): `grep -rnE "select\(|\.execute\(|text\(" $P --include=service.py --include=api.py` (query ngoài repository) · `grep -rn "datetime.now()\|utcnow()\|date.today()" $P` (đồng hồ trần) · `grep -rnE "f\"(SELECT|UPDATE|DELETE|INSERT)|\.format\(.*(SELECT|WHERE)" $P` (nối chuỗi SQL) · `grep -rn "except:\|except Exception: *pass" $P` · `grep -rn "HTTPException" $P --include=service.py`.
+Máy đã gác trong `make check` (không grep lại): query ngoài repository (ruff `TID251`) · chiều tầng + gọi chéo module (`lint-imports`) · `except:` trần (ruff `E722`). Lệnh soi nhanh (`P=src/<pkg>`): `grep -rnE "session\.(execute|scalars?|get)\(" $P/*/api.py` (router chạm session) · `grep -rn "datetime.now()\|utcnow()\|date.today()" $P` (đồng hồ trần) · `grep -rnE "f\"(SELECT|UPDATE|DELETE|INSERT)|\.format\(.*(SELECT|WHERE)" $P` (nối chuỗi SQL) · `grep -rn "except Exception: *pass" $P` · `grep -rn "HTTPException" $P --include=service.py --include="*/service/*.py"` · SCA: `uvx pip-audit` (`SECURITY.md`).
 
 | Cấm | Hậu quả thật | Thay bằng |
 |---|---|---|
@@ -111,4 +113,4 @@ Lệnh soi nhanh (`P=src/<pkg>`): `grep -rnE "select\(|\.execute\(|text\(" $P --
 | DB nhúng khác DB thật trong test (SQLite khi prod Postgres) | Che lỗi dialect/JSONB/timezone tới lúc chạy thật | `ref-python-test §4` |
 
 ## §done
-`make check` xanh (ruff · type-check · pytest · coverage ≥ 80%); file chỉ trong `services/boundaries/{name}/`; KG cập nhật.
+`make check` xanh (§4); file chỉ trong `services/boundaries/{name}/`; KG cập nhật.
