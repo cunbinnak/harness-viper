@@ -8,7 +8,7 @@
 
 PreToolUse(Write|Edit|MultiEdit): hook chạy bên trong subagent nhận thêm `agent_type` (tài liệu hooks: có mặt khi
 hook bắn trong một subagent); phiên chính không có `agent_type`. File ngoài repo (script chạy TC ở thư mục tạm) →
-cho qua; dọn ngay là việc của luật #9. Không chặn đường Bash (người dùng đã chọn giữ nguyên). Fail-open khi không
+cho qua; giữ tới kết luận QC rồi dọn (luật #9). Không chặn đường Bash (người dùng đã chọn giữ nguyên). Fail-open khi không
 đọc được input.
 """
 from __future__ import annotations
@@ -55,7 +55,7 @@ def verdict(agent_type: str, file_path: str, tool_input: dict | None = None) -> 
     if not r or ALLOWED.match(r):
         return None
     return (f"test-writer chỉ được ghi tracking/wave-N/test-cases.md trong repo — `{r}` thì không. "
-            "Script chạy TC (Playwright .mjs · k6 · shell) là file tạm: để NGOÀI repo, dùng xong dọn ngay (luật #9). "
+            "Script chạy TC (Playwright .mjs · k6 · shell) là file tạm: để NGOÀI repo, giữ tới khi kết luận QC rồi dọn (luật #9). "
             "Không viết code, kể cả test code.")
 
 
