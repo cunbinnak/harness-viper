@@ -316,7 +316,7 @@ tasks.named('pmdTest') { enabled = false }
   <rule ref="category/java/codestyle.xml/UnnecessaryImport"/>
 </ruleset>
 ```
-> Luật cây/package (entity, repository, scheduler, enum, service có interface) do **ArchUnit** chặn (`ref-backend-pattern §7.5`); wildcard import · `"X".equals` · map tay 1-1 vẫn soi bằng lệnh ở `review-backend §3`.
+> Luật cây/package/tầng (entity, repository, scheduler, enum, *Impl có interface, query ngoài repository, gọi chéo module) do **ArchUnit** chặn (`ref-backend-pattern §7.5`); wildcard import · `"X".equals` · map tay 1-1 vẫn soi bằng lệnh ở `review-backend §3`.
 > **Baseline cho dự án đang chạy** (bật PMD/ArchUnit lần đầu mà đỏ hàng loạt): KHÔNG tắt luật, KHÔNG xoá rule. Ghi 1 dòng `DECISIONS` (số vi phạm lúc bật + wave trả nợ) → PMD tạm `ignoreFailures = true`, ArchUnit dùng `FreezingArchRule` → `capture_proof.py` đếm vi phạm toàn code mỗi wave, gate báo khi số đếm TĂNG (nợ không được phình). Trả hết nợ → bật lại `ignoreFailures = false`.
 
 > Gradle wrapper PHẢI commit: `gradle wrapper --gradle-version 8.7`

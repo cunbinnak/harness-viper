@@ -43,7 +43,7 @@ services/boundaries/{name}/src/main/java/.../{name}/
 ├── mapper/{Resource}Mapper.java            # convert DTO ↔ entity (không gọi service/repository/client)
 ├── event/                                  # Kafka — thêm khi boundary phát/nhận event
 │   ├── producer/{Resource}EventPublisher.java  # publish after-commit (@TransactionalEventListener AFTER_COMMIT)
-│   ├── consumer/{Topic}Consumer.java           # @KafkaListener — idempotent (dedup theo event/message id)
+│   ├── consumer/{Topic}Consumer.java           # nhận event: @KafkaListener hoặc @EventListener/@TransactionalEventListener (event trong tiến trình giữa module) — idempotent
 │   └── payload/{Resource}Event.java            # event schema/DTO (không raw Map); topic name lấy từ config
 ├── enums/                                  # business enum
 │   ├── {Resource}Status.java               # enum trạng thái nghiệp vụ
@@ -480,53 +480,78 @@ public ResponseEntity<byte[]> export(@PathVariable UUID id) { /* Content-Disposi
 
 ## 7.5. ArchUnit — enforce §7 bằng TEST (bắt buộc)
 
-> Luật §7 phải được ép bằng **test chạy được** (deterministic), KHÔNG chỉ để review đọc — reviewer đọc N file có thể sót, ArchUnit thì không. Là JUnit test → `./gradlew test` (qua `make check`) chạy; vi phạm = build ĐỎ ngay ở BUILD. **Scaffold BẮT BUỘC gồm `src/test/java/**/architecture/ArchitectureTest.java`** (≥1 file import `com.tngtech.archunit`). Dependency: xem `ref-backend-config` (`archunit-junit5`). Chọn biến thể theo mô hình chốt ở `docs/arch/{name}.md`.
+> Luật §7 + `CONVENTIONS §9` (gọi chéo module · query chỉ ở tầng dữ liệu) ép bằng **test chạy được**, không chỉ để review đọc. JUnit test → `./gradlew test` (qua `make check`); vi phạm = build ĐỎ ở BUILD. **Scaffold BẮT BUỘC có `src/test/java/**/architecture/ArchitectureTest.java`** với **đủ bộ rule của mô hình đã chốt** ở `docs/arch/{name}.md` — Layered HOẶC Hexagonal, không trộn. Dependency: `ref-backend-config` (`archunit-junit5`). Hai bộ dưới đã chạy thử: cây đúng §2/§3 → 0 vi phạm; lỗi cài vào → bắt đủ.
+> Static import: `ArchRuleDefinition.*` · `Architectures.layeredArchitecture` · `SlicesRuleDefinition.slices` · `JavaClass.Predicates.resideInAnyPackage` · `DescribedPredicate`.
 
-**Layered:**
+**Layered** (cây §2):
 ```java
 @AnalyzeClasses(packages = "com.{org}.{boundary}", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
-  @ArchTest static final ArchRule layered = layeredArchitecture().consideringAllDependencies()
-      .layer("Controller").definedBy("..controller..")
+  static final String[] DB = {"jakarta.persistence.EntityManager", "org.springframework.jdbc.core.JdbcTemplate",
+      "org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate"};
+  // cửa vào (controller · scheduler · event consumer) → service → repository; config/seed ngoài tầng — không xét
+  @ArchTest static final ArchRule layered = layeredArchitecture().consideringOnlyDependenciesInLayers()
+      .layer("Entry").definedBy("..controller..", "..scheduler..", "..event.consumer..")
       .layer("Service").definedBy("..service..")
       .layer("Repository").definedBy("..repository..")
-      .whereLayer("Controller").mayNotBeAccessedByAnyLayer()
-      .whereLayer("Service").mayOnlyBeAccessedByLayers("Controller")
+      .whereLayer("Entry").mayNotBeAccessedByAnyLayer()
+      .whereLayer("Service").mayOnlyBeAccessedByLayers("Entry")
       .whereLayer("Repository").mayOnlyBeAccessedByLayers("Service");
-  // controller KHÔNG gọi repository trực tiếp (§7)
-  @ArchTest static final ArchRule ctrl_no_repo = noClasses().that().resideInAPackage("..controller..")
-      .should().dependOnClassesThat().resideInAPackage("..repository..");
-  // @Entity ở entities/ + tên *Entity
-  @ArchTest static final ArchRule entity_pkg = classes().that().areAnnotatedWith(jakarta.persistence.Entity.class)
+  @ArchTest static final ArchRule entity_pkg = classes().that().areAnnotatedWith(Entity.class)
       .should().resideInAPackage("..entities..").andShould().haveSimpleNameEndingWith("Entity");
-  // đặt đúng package theo ANNOTATION / kiểu — không phụ thuộc gốc package dự án (review-backend §3 lệnh "đặt sai package")
-  @ArchTest static final ArchRule scheduler_pkg = methods().that().areAnnotatedWith(org.springframework.scheduling.annotation.Scheduled.class)
+  @ArchTest static final ArchRule scheduler_pkg = methods().that().areAnnotatedWith(Scheduled.class)
       .should().beDeclaredInClassesThat().resideInAPackage("..scheduler..");
   @ArchTest static final ArchRule repo_pkg = classes().that().areAssignableTo(org.springframework.data.repository.Repository.class)
       .should().resideInAPackage("..repository..");
   @ArchTest static final ArchRule enum_pkg = classes().that().areEnums().and().areTopLevelClasses()
-      .should().resideInAnyPackage("..enums..", "..exception..");   // *ErrorCode chung ở exception/
-  @ArchTest static final ArchRule service_iface = classes().that().areAnnotatedWith(org.springframework.stereotype.Service.class)
-      .should().resideInAPackage("..service.impl..").andShould().implement(JavaClass.Predicates.resideInAPackage("..service.."));
-  // không cycle giữa slice
-  @ArchTest static final ArchRule no_cycles = slices().matching("com.{org}.{boundary}.(*)..").should().beFreeOfCycles();
-  // modular monolith: module chỉ gặp nhau qua api/ · event/ · shared (CONVENTIONS §9 "Gọi chéo module") — MỘT rule cho mọi module
-  @ArchTest static final ArchRule modules_via_api = slices().matching("com.{org}.{boundary}.(*)..").should().notDependOnEachOther()
-      .ignoreDependency(JavaClass.Predicates.resideInAnyPackage("..seed..", "..config.."), DescribedPredicate.alwaysTrue())   // bộ nạp seed / nơi ráp bean
-      .ignoreDependency(DescribedPredicate.alwaysTrue(), JavaClass.Predicates.resideInAnyPackage("..api..", "..event..", "com.{org}.{boundary}.shared.."));
+      .should().resideInAnyPackage("..enums..", "..exception..", "..common..");   // SortOrder · ResponseStatusType ở common/
+  @ArchTest static final ArchRule service_pkg = classes().that().areAnnotatedWith(Service.class).should().resideInAPackage("..service..");
+  // service nơi khác gọi tới (*Impl) phải cài interface; lớp phụ trợ nội bộ (Rules · Planner · Engine) không cần — CONVENTIONS §9
+  @ArchTest static final ArchRule impl_has_iface = classes().that().resideInAPackage("..service.impl..").and().haveSimpleNameEndingWith("Impl")
+      .should().implement(resideInAnyPackage("..service..", "..api..", "..spi.."));
+  @ArchTest static final ArchRule query_in_repo = noClasses().that().resideOutsideOfPackages("..repository..")
+      .should().dependOnClassesThat().haveFullyQualifiedName(DB[0])
+      .orShould().dependOnClassesThat().haveFullyQualifiedName(DB[1])
+      .orShould().dependOnClassesThat().haveFullyQualifiedName(DB[2]);
+  // + no_cycles · modules_via_api (chung, dưới)
 }
 ```
 
-**Hexagonal (thêm/thay):** `domain`/`application` KHÔNG phụ thuộc `adapter` hay Spring —
+**Hexagonal** (cây §3 — THAY toàn bộ bộ Layered, không cộng):
 ```java
-  @ArchTest static final ArchRule domain_pure = noClasses().that().resideInAPackage("..domain..")
-      .should().dependOnClassesThat().resideInAnyPackage("..adapter..", "org.springframework..");
-  @ArchTest static final ArchRule hexagonal = onionArchitecture()
-      .domainModels("..domain..").applicationServices("..application..")
-      .adapter("web", "..adapter.in.web..").adapter("persistence", "..adapter.out.persistence..");
+  @ArchTest static final ArchRule domain_pure = noClasses().that().resideInAPackage("..domain..").should().dependOnClassesThat()
+      .resideInAnyPackage("..application..", "..adapter..", "org.springframework..", "jakarta.persistence..");
+  @ArchTest static final ArchRule app_no_adapter = noClasses().that().resideInAPackage("..application..")
+      .should().dependOnClassesThat().resideInAPackage("..adapter..");
+  @ArchTest static final ArchRule adapter_in_not_out = noClasses().that().resideInAPackage("..adapter.in..")
+      .should().dependOnClassesThat().resideInAPackage("..adapter.out..");
+  @ArchTest static final ArchRule entity_pkg = classes().that().areAnnotatedWith(Entity.class)
+      .should().resideInAPackage("..adapter.out.persistence..").andShould().haveSimpleNameEndingWith("Entity");
+  @ArchTest static final ArchRule repo_pkg = classes().that().areAssignableTo(org.springframework.data.repository.Repository.class)
+      .should().resideInAPackage("..adapter.out.persistence..");
+  @ArchTest static final ArchRule scheduler_pkg = methods().that().areAnnotatedWith(Scheduled.class)
+      .should().beDeclaredInClassesThat().resideInAPackage("..adapter.in.scheduler..");
+  @ArchTest static final ArchRule usecase_impl = classes().that().areAnnotatedWith(Service.class)
+      .should().resideInAPackage("..application.service..").andShould().implement(resideInAnyPackage("..application.port.in.."));
+  @ArchTest static final ArchRule enum_pkg = classes().that().areEnums().and().areTopLevelClasses()
+      .should().resideInAnyPackage("..domain.enums..", "..domain.exception..", "..common..");
+  @ArchTest static final ArchRule query_in_persistence = noClasses().that().resideOutsideOfPackages("..adapter.out.persistence..")
+      .should().dependOnClassesThat().haveFullyQualifiedName(DB[0])
+      .orShould().dependOnClassesThat().haveFullyQualifiedName(DB[1])
+      .orShould().dependOnClassesThat().haveFullyQualifiedName(DB[2]);
+  // + no_cycles · modules_via_api (chung, dưới)
 ```
 
-> Rule phải khớp CHÍNH XÁC layout §2/§3 + stack-spring-boot (kẻo false-positive). **Scaffold PHẢI có đủ rule Layered trên** (layered · ctrl_no_repo · entity_pkg · scheduler_pkg · repo_pkg · enum_pkg · service_iface · no_cycles · `modules_via_api` khi boundary có ≥ 2 module) — thiếu rule = review-backend Trục 5 "ArchitectureTest khớp layout" BLOCKER. Modular monolith: `@AnalyzeClasses` gốc boundary, rule dùng `..xxx..` nên áp mọi module. **Dự án đang chạy mà thêm rule làm đỏ hàng loạt** → không tắt rule: ghi `DECISIONS` (baseline + wave trả nợ), dùng `FreezingArchRule.freeze(rule)` cho vi phạm cũ (vi phạm MỚI vẫn đỏ). Thêm rule khi boundary có pattern riêng (event handler, scheduler). ArchUnit chỉ cover **intra-boundary**; cross-boundary FK/import giữ ở review + contract-graph.
+**Chung cả hai mô hình:**
+```java
+  @ArchTest static final ArchRule no_cycles = slices().matching("com.{org}.{boundary}.(*)..").should().beFreeOfCycles();
+  // modular monolith (≥ 2 module): module chỉ gặp nhau qua api/ · event/ · shared (CONVENTIONS §9 "Gọi chéo module")
+  @ArchTest static final ArchRule modules_via_api = slices().matching("com.{org}.{boundary}.(*)..").should().notDependOnEachOther()
+      .ignoreDependency(resideInAnyPackage("..seed..", "..config.."), DescribedPredicate.alwaysTrue())   // bộ nạp seed / nơi ráp bean
+      .ignoreDependency(DescribedPredicate.alwaysTrue(), resideInAnyPackage("..api..", "..event..", "com.{org}.{boundary}.shared.."));
+```
+
+> Rule khớp CHÍNH XÁC layout §2/§3 — đổi layout thì đổi rule cùng commit. Thiếu rule của mô hình đã chốt = review-backend Trục 5 BLOCKER. **Dự án đang chạy mà rule mới đỏ hàng loạt** (`CONVENTIONS §9`): `FreezingArchRule.freeze(rule)` cho vi phạm cũ — vi phạm mới vẫn đỏ. Thêm rule khi boundary có pattern riêng. ArchUnit chỉ phủ **trong một boundary**; khác boundary giữ ở review + contract-graph.
 
 ## 8. Done
 - Cấu trúc khớp mô hình chốt trong ADR backend-architecture + `docs/arch/{name}.md`.

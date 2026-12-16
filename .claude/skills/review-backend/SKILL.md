@@ -59,12 +59,7 @@ grep -rn 'catch (' --include=*Controller.java src/main
 # tập đóng khai String — bám CÁCH DÙNG, không bám tên field (tên field tuỳ dự án): field/record component bị so với literal HOA = tập đóng
 grep -rnE -e '"[A-Z][A-Z0-9_]+"\.equals\(' -e '\.equals\("[A-Z][A-Z0-9_]+"\)' -e 'case "[A-Z][A-Z0-9_]+"' --include=*.java src/main
 grep -rhoE '"[A-Z][A-Z0-9_]+"\.equals\(\s*[a-zA-Z_][a-zA-Z0-9_.]*' --include=*.java src/main | sed -E 's/.*equals\(\s*//; s/.*\.//' | sort | uniq -c | sort -rn   # tên field/getter bị so → mở chỗ khai, khai String = finding ở field gốc
-# đặt sai package — bám ANNOTATION + tên thư mục chuẩn (ref-backend-pattern §2), không bám gốc package (MAJOR)
-grep -rlE '^@Entity' --include=*.java src/main | grep -v '/entities/'
-grep -rlE '@Scheduled' --include=*.java src/main | grep -v '/scheduler/'
-grep -rlE 'extends (Jpa|Crud|PagingAndSorting)Repository' --include=*.java src/main | grep -v '/repository/'
-grep -rlE '^public enum ' --include=*.java src/main | grep -vE '/(enums|exception)/'
-grep -rlE '^@Service' --include=*.java src/main | xargs -r grep -LE 'class \w+ implements '   # @Service không có interface
+# đặt sai package · sai tầng · *Impl thiếu interface · query ngoài repository · gọi chéo module: ArchUnit gác (`ref-backend-pattern §7.5`) — đọc kết quả `./gradlew test`, KHÔNG grep lại; `ArchitectureTest` thiếu rule của mô hình đã chốt = BLOCKER (Trục 5)
 grep -rhoE 'static final\s+\S+\s+\w+\s*=' --include=*.java src/main | sed -E 's/\s*=$//' | awk '{print $NF}' | sort | uniq -d
 # bỏ qua test (luật #6) — ra dòng = BLOCKER
 grep -nE '\|\| *true|-x +test|skipTests|ignoreFailures' Makefile build.gradle* 2>/dev/null
@@ -187,7 +182,6 @@ finding: `description` mở bằng `[stack-spring-boot §review: <cột Cấm>]`
 grep -rnE "ddl-auto: *(update|create)" src/main/resources          # ddl-auto
 git log --diff-filter=M --name-only --format= -- src/main/resources/db  # migration bị sửa: file có từ wave trước = BLOCKER
 grep -rln "@Transactional" --include=*Controller.java src/main       # transaction ở controller
-grep -rn "Repository" --include=*Controller.java src/main            # controller gọi repository
 grep -rnE "catch *\([^)]*\) *\{ *\}" --include=*.java src/main       # catch rỗng
 grep -rn -A4 "catch *(" --include=*Controller.java src/main | grep -E "ok\(|HttpStatus\.OK"   # catch rồi trả 200
 grep -rn ").get()" --include=*.java src/main                         # Optional.get() trần
@@ -239,7 +233,7 @@ ArchUnit gác layer/package/cycle (`gradle test` chạy nó). Bạn soi thứ n�
 |---|---|---|
 | `ArchitectureTest.java` tồn tại, rule khớp layout arch §4 | `find src/test -name ArchitectureTest.java` → đọc rule | thiếu/rỗng = BLOCKER |
 | **(5.0)** Cây THẬT khớp pattern đã chốt (Layered/Hexagonal, không trộn, không phẳng, không package tự đặt) | `find src/main/java -type d` → **phân loại hình dạng** vs `arch §4`/ADR + `ref-backend-pattern §2/§3` | BLOCKER |
-| Class đúng package; `@Entity` ở `entities/` (Hexagonal: `adapter/out/persistence/entities/`), tên `{Resource}Entity` | `grep -rl "@Entity" J` | MAJOR |
+| Class đúng package · tầng · gọi chéo module | ArchUnit đỏ trong `./gradlew test` (`ref-backend-pattern §7.5`) — không grep lại | theo rule: sai tầng / chéo module = BLOCKER · sai package = MAJOR |
 | Không package rỗng, không scaffold mẫu | `find src/main -type d -empty` · `find src -name "Example*" -o -name "Demo*" -o -name "Sample*" -o -name "HelloController*"` | thừa = MAJOR · mẫu lẫn code thật = BLOCKER |
 | Đúng tầng: controller map + validate + gọi service interface · nghiệp vụ + transaction ở service · query ở repository · convert ở mapper · không nghiệp vụ trong controller/repository/mapper/config/migration | Đọc controller + mapper | MAJOR |
 | Bean Validation cho input; nghiệp vụ + chuyển trạng thái validate ở service | Đọc DTO + service | MAJOR |

@@ -14,7 +14,7 @@ BUILD target backend (scaffold/code) · VERIFY (reviewer/bug-hunter đọc **§r
 ## §2 Scaffold
 - Vào `services/boundaries/<name>/`. Dùng **Spring Initializr / Gradle** (Groovy DSL) — không chép boilerplate.
 - **Gradle KHÔNG cần cài trên máy** — Initializr zip kèm sẵn `gradlew` wrapper, wrapper tự tải Gradle về. **"Máy không có gradle" KHÔNG phải lý do đổi build tool.** Build tool nằm trong ADR/TECHSTACK đã chốt — muốn đổi = đổi thứ đã chốt → `STATE §Blocker` hoặc `ROADMAP §backlog` (wave sau top-up ADR), **KHÔNG xử bằng 1 dòng DECISIONS rồi đổi luôn**.
-- Cấu trúc **Layered** (default): `controller/` · `service/` + `service/impl/` · `repository/` · `entities/` · `dto/{request,response}/` · `mapper/` · `config/` · `exception/` · `enums/` · `constant/` (tạo khi có hằng số dùng chung — xem §3 Hằng số). **Cây đầy đủ + package tùy chọn được phép: `ref-backend-pattern §2` — nguồn DUY NHẤT** (danh sách ở đây là phần bắt buộc tối thiểu). (Hexagonal chỉ khi có ADR.)
+- Cấu trúc **Layered** (default): `controller/` · `service/` + `service/impl/` · `repository/` · `entities/` · `dto/{request,response}/` · `mapper/` · `config/` · `exception/` · `enums/` · `common/` (khung generic §6, dựng lúc scaffold) · `constant/` (tạo khi có hằng số dùng chung — xem §3 Hằng số). **Cây đầy đủ + package tùy chọn được phép: `ref-backend-pattern §2` — nguồn DUY NHẤT** (danh sách ở đây là phần bắt buộc tối thiểu). (Hexagonal chỉ khi có ADR.)
 - **Dockerfile multi-stage** (Gradle `bootJar` → JRE) + `application.yml` Postgres + migration (Flyway) NGAY lúc scaffold.
 - Artifact local → `deployment/local/` (docker-compose db). `git commit`.
 
@@ -62,7 +62,6 @@ Hai lệnh còn lại của hợp đồng 6 lệnh cũng phải có thân: `depl
 | `ddl-auto: update/create/create-drop` ngoài test | Hibernate tự đổi schema → mất dữ liệu | `validate` + Flyway |
 | Sửa migration đã chạy wave trước | Checksum lệch, app không khởi động | File `V{wave}_{seq}__` mới |
 | Trả `@Entity` ra response / nhận entity làm request | Lộ field nội bộ; client set `role`/`tenantId`/`status` | Request/Response DTO + MapStruct |
-| Controller gọi repository | Bỏ qua BR / ownership / transaction | Controller → service (interface) → repo |
 | `findById(id)` không kèm chủ sở hữu/tenant | User A đổi id URL đọc/sửa được của B | `findByIdAndTenantId` / Specification owner |
 | Lấy `userId`/`tenantId`/role từ body/param/header client | Client tự khai là người khác | Security context |
 | Nối chuỗi input vào JPQL/native; sort theo cột từ request | SQL injection; dò dữ liệu | Bind param; whitelist cột sort |
