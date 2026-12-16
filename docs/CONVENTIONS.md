@@ -43,12 +43,16 @@
 - Test theo **HÀNH VI** (không theo hiện thực). Bug fix → **regression test**. Coverage ngưỡng theo kind (BE ~80% · web ~60%) — chi tiết ở stack skill.
 
 ## §9 Backend (mọi stack backend — Java/Go/Python…)
-> Nguyên tắc backend-universal (không phụ thuộc ngôn ngữ). **Chi tiết + lệnh soi ở `review-backend` Trục 4**; idiom stack ở `stack-<tên>`.
+> Phần chung: nguyên tắc + dùng khi nào (không phụ thuộc ngôn ngữ). **Cài đặt cụ thể ở `stack-<tên> §3`** (Spring thêm `ref-backend-*`); lệnh soi ở `review-backend` Trục 4.
 - **Gốc theo nghiệp vụ, bên trong theo tầng**: boundary chia module theo nghiệp vụ, mỗi module giữ đủ tầng (API → service → repository). Service gánh nhiều lý do để sửa → **tách theo nhóm use case** thành nhiều service cùng tầng (vd ghi `EmployeeCommandService` · đọc `EmployeeQueryService` · vòng đời `LeaveLifecycleService`) — không tách theo kỹ thuật (`helpers` / `utils` / `service2`); service con nhận nhau qua constructor, không vòng. Luật nghiệp vụ thuần dùng chung nhiều use case (chuyển trạng thái · tính hạn · điều kiện) → một chỗ ở domain (`RequestRules` / method của entity), không chép lặp trong từng service.
 - **Dấu hiệu thiết kế lệch → cách sửa** (chẩn đoán, không phải ngưỡng số): class gánh nhiều nhóm lý do để sửa → tách theo nhóm use case (dòng trên) · chuỗi `if/elif`/`switch` theo loại/mã mà thêm loại = thêm nhánh → bảng tra loại → handler · hàm dài gộp nhiều bước, sửa lỗi nào vá thêm nhánh đó → tách thành các bước/luật có tên, chạy lần lượt · service gọi thẳng hệ ngoài (HTTP · subprocess · SDK) → qua port/adapter tiêm được, test thay bản giả · interface dùng chéo module chỉ chứa thứ bên gọi cần. **Ngược lại**: không thêm interface/factory/strategy "để sau dễ mở rộng" khi chưa có lần đổi thật cần nó.
+- **Gọi chéo module** (cùng boundary): qua **interface công khai** mà module sở hữu đưa ra, đặt ở chỗ chung (vd `shared/spi/EmployeeDirectory` 1–4 hàm) — không import/inject thẳng service · repository · model của module khác, không đọc bảng của module khác. Khác boundary: chỉ HTTP/event (`arch/OVERVIEW §2`).
+- **Chuyển trạng thái**: cặp trạng thái hợp lệ khai **một chỗ** ở domain; mọi thao tác đổi trạng thái kiểm trạng thái nguồn qua đó — sai → lỗi nghiệp vụ mã riêng, không ghi đè im lặng.
+- **Ghi đồng thời**: bản ghi nhiều người cùng sửa → khoá lạc quan (cột version), xung đột trả mã lỗi riêng (409) để giao diện báo tải lại · cộng/trừ số lượng (số dư, tồn) → câu `UPDATE` có điều kiện ở DB + kiểm số dòng, không đọc-tính-ghi trong code.
+- **Gọi hệ ngoài & message**: timeout từ config · retry **chỉ lỗi tạm** (mạng · timeout · 5xx), có backoff + trần, chỉ cho thao tác idempotent; lỗi nghiệp vụ không retry · consumer hết lượt retry → hàng chết (DLT / bảng lỗi), không nuốt.
 - **Truy vấn dữ liệu người dùng kèm chủ sở hữu/tenant** — không `findById` trần (`SECURITY.md §3`).
 - **Migration additive** — không sửa migration đã apply; `NOT NULL` mới rollout an toàn; index cho field join/filter/sort.
-- **Không N+1 / query không giới hạn** — list API phải **paginate**.
+- **Không N+1 / query không giới hạn** — list API phải **paginate**; lọc · sort (whitelist cột) · trang có trần đi qua **một khung tìm kiếm dùng lại** cho mọi danh sách, không viết riêng mỗi API.
 - **Không external chậm trong DB transaction**; publish event **SAU commit** (outbox), không trước.
 - **Phân loại hardcoded value**: constant · config/env · secret store · enum · i18n. **KHÔNG hardcode secret** kể cả trong test.
 - **Idempotency**: consumer / webhook / job dedup theo id (§5).
